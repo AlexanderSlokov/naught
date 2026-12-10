@@ -1,5 +1,5 @@
-import { Axis } from '@naught/shared';
-import { Explorer, type ExplorerProps } from '@/components/Explorer';
+import type { Axis } from "@naught/shared";
+import { Explorer, type ExplorerProps } from "@/components/Explorer";
 import {
   fetchAssessments,
   fetchAxes,
@@ -8,45 +8,54 @@ import {
   fetchLatestRun,
   fetchProjects,
   fetchSubjects,
-} from '@/lib/api';
+} from "@/lib/api";
+import {
+  parseAxisParam,
+  parseSubjectParam,
+  type QueryParamValue,
+} from "@/lib/selection";
 
 /**
  * Rendered per request, never at build time. A page prerendered during
  * `next build` would bake in whatever the lake said in the build container —
  * which is nothing — and serve it as the present state.
  */
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-/**
- * Only `deps` has a collector. The rail shows the other four as inert rather
- * than hiding them, so the interface never implies a completeness Naught does
- * not have.
- */
-const AXIS = Axis.enum.deps;
-
-export default async function Home(): Promise<React.ReactElement> {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, QueryParamValue>>;
+}): Promise<React.ReactElement> {
+  const params = await searchParams;
+  const axis = parseAxisParam(params.axis);
+  const initialSubject = parseSubjectParam(params.subject);
   let view: ExplorerProps;
   try {
-    view = await load();
+    view = await load(axis, initialSubject);
   } catch (err) {
     return <Unreachable error={err} />;
   }
-  return <Explorer {...view} />;
+  return <Explorer key={view.axis} {...view} />;
 }
 
-async function load(): Promise<ExplorerProps> {
+async function load(
+  axis: Axis,
+  initialSubject: string | null,
+): Promise<ExplorerProps> {
   const [axes, projects, run, subjects, assessments, blindSpots, delta] =
     await Promise.all([
       fetchAxes(),
-      fetchProjects(AXIS),
-      fetchLatestRun(AXIS),
-      fetchSubjects(AXIS),
-      fetchAssessments(AXIS),
-      fetchBlindSpots(AXIS),
-      fetchDelta(AXIS),
+      fetchProjects(axis),
+      fetchLatestRun(axis),
+      fetchSubjects(axis),
+      fetchAssessments(axis),
+      fetchBlindSpots(axis),
+      fetchDelta(axis),
     ]);
   return {
-    axis: AXIS,
+    axis,
+    initialSubject,
     axes,
     project: projects[0] ?? null,
     run,
@@ -65,11 +74,11 @@ async function load(): Promise<ExplorerProps> {
 function Unreachable({ error }: { error: unknown }): React.ReactElement {
   const detail = error instanceof Error ? error.message : String(error);
   return (
-    <main style={{ padding: 32, fontFamily: 'var(--naught-mono)' }}>
+    <main style={{ padding: 32, fontFamily: "var(--naught-mono)" }}>
       <h1 style={{ fontSize: 18 }}>Naught cannot see its own lake.</h1>
-      <p style={{ color: 'var(--naught-muted)', fontSize: 13 }}>{detail}</p>
-      <p style={{ color: 'var(--naught-muted)', fontSize: 13 }}>
-        This is a blind spot, not an all-clear. Start the API with{' '}
+      <p style={{ color: "var(--naught-muted)", fontSize: 13 }}>{detail}</p>
+      <p style={{ color: "var(--naught-muted)", fontSize: 13 }}>
+        This is a blind spot, not an all-clear. Start the API with{" "}
         <code>make api</code>, or point <code>NAUGHT_API_URL</code> at one that
         is running.
       </p>

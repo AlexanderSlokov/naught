@@ -1,6 +1,6 @@
-import { Icon, Tag } from '@blueprintjs/core';
-import type { BlindSpotRow } from '@naught/shared';
-import { Verdict } from '@/components/Verdict';
+import { Icon, Tag } from "@blueprintjs/core";
+import type { BlindSpotRow } from "@naught/shared";
+import { Verdict } from "@/components/Verdict";
 
 /**
  * What the run could not see, and why.
@@ -17,8 +17,10 @@ import { Verdict } from '@/components/Verdict';
  */
 export function BlindSpots({
   blindSpots,
+  hasRun,
 }: {
   blindSpots: BlindSpotRow[];
+  hasRun: boolean;
 }): React.ReactElement {
   return (
     <section>
@@ -26,8 +28,23 @@ export function BlindSpots({
         Blind spots
         <span className="bp6-text-muted">{blindSpots.length}</span>
       </p>
-      {blindSpots.length === 0 ? <Clear /> : <Unread rows={blindSpots} />}
+      {!hasRun ? (
+        <NoRun />
+      ) : blindSpots.length === 0 ? (
+        <Clear />
+      ) : (
+        <Unread rows={blindSpots} />
+      )}
     </section>
+  );
+}
+
+/** Shown when no collector has run on this axis, so zero is not an all-clear. */
+function NoRun(): React.ReactElement {
+  return (
+    <Verdict tone="settled" says="No run exists on this axis.">
+      Naught records blind spots during a run. No collector ran on this axis.
+    </Verdict>
   );
 }
 
@@ -53,16 +70,16 @@ function Unread({ rows }: { rows: BlindSpotRow[] }): React.ReactElement {
     <>
       <Verdict
         tone="attention"
-        says={`${rows.length} thing${rows.length === 1 ? '' : 's'} this run could not read.`}
+        says={`${rows.length} thing${rows.length === 1 ? "" : "s"} this run could not read.`}
       >
         Each one is counted against the coverage in the header, never left out
         of it.
       </Verdict>
       <ul
         style={{
-          margin: 'var(--naught-gap-2) 0 0',
+          margin: "var(--naught-gap-2) 0 0",
           padding: 0,
-          listStyle: 'none',
+          listStyle: "none",
         }}
       >
         {rows.map((spot) => (
@@ -76,7 +93,7 @@ function Unread({ rows }: { rows: BlindSpotRow[] }): React.ReactElement {
 function BlindSpotLine({ spot }: { spot: BlindSpotRow }): React.ReactElement {
   return (
     <li
-      style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}
+      style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12 }}
       title={spot.note ?? undefined}
     >
       <Icon icon="eye-off" size={12} intent="warning" />

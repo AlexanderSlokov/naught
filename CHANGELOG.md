@@ -19,6 +19,16 @@ Entries are written for an operator: what changed, and why it mattered.
 
 ### Added
 
+- **Operators can select any axis from the left rail.**
+  Clicking an axis with data loads its subjects, assessments, delta, and blind
+  spots. Clicking an axis with no data shows an explicit empty state in the
+  table, delta strip, and blind spots panel. Naught states that no collector
+  ran on that axis instead of showing zero findings.
+- **Operators can share a link to an axis and a subject.**
+  The web interface reads the `axis` and `subject` query parameters when the
+  page loads. Selecting a row updates the browser URL without a full page
+  reload. Opening that copied URL in another tab opens the same axis and
+  subject dossier.
 - **Every claim in the lake now names its source and how far it is trusted.**
   A schema version 1 run stored `pkg:npm/lodash@4.17.20, drift 5`: five OSV
   claims merged into one number, with no record of when OSV made each claim

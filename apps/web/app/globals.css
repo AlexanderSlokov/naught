@@ -1,5 +1,5 @@
-@import '@blueprintjs/core/lib/css/blueprint.css';
-@import '@blueprintjs/icons/lib/css/blueprint-icons.css';
+@import "@blueprintjs/core/lib/css/blueprint.css";
+@import "@blueprintjs/icons/lib/css/blueprint-icons.css";
 
 /*
  * Every value here resolves to a Blueprint variable. Blueprint is Palantir's
@@ -37,7 +37,7 @@
   --naught-gap-4: 16px;
   --naught-radius: 3px;
 
-  --naught-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+  --naught-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 }
 
 html,
@@ -71,9 +71,9 @@ body {
   grid-template-columns: 200px minmax(0, 1fr) 320px;
   grid-template-rows: 40px minmax(0, 1fr) 176px;
   grid-template-areas:
-    'header header header'
-    'rail   table  panel'
-    'rail   strip  strip';
+    "header header header"
+    "rail   table  panel"
+    "rail   strip  strip";
   height: 100dvh;
 }
 
@@ -93,6 +93,33 @@ body {
   border-right: 1px solid var(--naught-line);
   padding: var(--naught-gap-3) 0;
   overflow-y: auto;
+}
+
+.naught-rail-link {
+  display: flex;
+  align-items: center;
+  gap: var(--naught-gap-2);
+  padding: 6px var(--naught-gap-4);
+  font-size: 13px;
+  color: var(--naught-text);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+}
+
+.naught-rail-link:hover {
+  background: var(--naught-raised);
+  color: var(--naught-text);
+  text-decoration: none;
+}
+
+.naught-rail-link[data-empty="true"] {
+  opacity: 0.45;
+}
+
+.naught-rail-link[data-active="true"] {
+  opacity: 1;
+  background: var(--naught-surface);
+  border-left-color: var(--bp-intent-primary-rest);
 }
 
 .naught-table {
@@ -189,7 +216,7 @@ body {
   background: var(--naught-raised);
 }
 
-.naught-table tbody tr[aria-selected='true'] {
+.naught-table tbody tr[aria-selected="true"] {
   background: var(--bp-intent-primary-rest);
   color: var(--bp-intent-primary-foreground);
 }
@@ -226,7 +253,7 @@ body {
   color: var(--naught-danger);
 }
 
-.naught-table tbody tr[aria-selected='true'] .naught-drift {
+.naught-table tbody tr[aria-selected="true"] .naught-drift {
   color: inherit;
 }
 
@@ -278,8 +305,8 @@ body {
   color: var(--naught-warning);
 }
 
-.naught-table tbody tr[aria-selected='true'] .naught-basis,
-.naught-table tbody tr[aria-selected='true'] .naught-basis--attention {
+.naught-table tbody tr[aria-selected="true"] .naught-basis,
+.naught-table tbody tr[aria-selected="true"] .naught-basis--attention {
   color: inherit;
 }
 

@@ -1,6 +1,7 @@
-'use client';
+"use client";
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState } from "react";
+import { NonIdealState } from "@blueprintjs/core";
 import type {
   AssessmentRow,
   Axis,
@@ -10,18 +11,20 @@ import type {
   LatestRun,
   ProjectRef,
   SubjectRow,
-} from '@naught/shared';
-import { AxisRail } from '@/components/AxisRail';
-import { BlindSpots } from '@/components/BlindSpots';
-import { DeltaStrip } from '@/components/DeltaStrip';
-import { Header } from '@/components/Header';
-import { SubjectPanel } from '@/components/SubjectPanel';
-import { SubjectTable } from '@/components/SubjectTable';
-import { assessmentIndex, subjectKey } from '@/lib/dossier';
-import { freshnessOf } from '@/lib/freshness';
+} from "@naught/shared";
+import { AxisRail } from "@/components/AxisRail";
+import { BlindSpots } from "@/components/BlindSpots";
+import { DeltaStrip } from "@/components/DeltaStrip";
+import { Header } from "@/components/Header";
+import { SubjectPanel } from "@/components/SubjectPanel";
+import { SubjectTable } from "@/components/SubjectTable";
+import { assessmentIndex, subjectKey } from "@/lib/dossier";
+import { freshnessOf } from "@/lib/freshness";
+import { selectionHref } from "@/lib/selection";
 
 export interface ExplorerProps {
   axis: Axis;
+  initialSubject: string | null;
   axes: AxisAvailability[];
   project: ProjectRef | null;
   run: LatestRun | null;
@@ -33,13 +36,14 @@ export interface ExplorerProps {
 
 /**
  * The shell. Everything it renders was fetched on the server; the only state
- * that lives here is which object is selected, which is a property of the
- * person looking rather than of the lake.
+ * that lives here is which object is selected, synced to the URL so a view
+ * can be copied and shared.
+ *
+ * @example
+ * <Explorer key={view.axis} {...view} />
  */
 export function Explorer(props: ExplorerProps): React.ReactElement {
-  const [selected, setSelected] = useState<string | null>(null);
-  const subject =
-    props.subjects.find((row) => row.subject === selected) ?? null;
+  const [selected, setSelected] = useState<string | null>(props.initialSubject);
   const assessments = useMemo(
     () => assessmentIndex(props.assessments),
     [props.assessments],
@@ -48,11 +52,12 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
     () => freshnessOf(props.assessments),
     [props.assessments],
   );
-  const assessment =
-    subject === null
-      ? null
-      : (assessments.get(subjectKey(subject.subject, subject.container)) ??
-        null);
+  const subject = findSelectedSubject(props.subjects, selected);
+  const assessment = findSubjectAssessment(subject, assessments);
+  const handleSelect = (next: string): void => {
+    setSelected(next);
+    syncSelectionUrl(props.axis, next);
+  };
 
   return (
     <div className="naught-shell">
@@ -68,12 +73,16 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
         blindSpots={props.blindSpots.length}
       />
       <div className="naught-table">
-        <SubjectTable
-          subjects={props.subjects}
-          assessments={assessments}
-          selected={selected}
-          onSelect={setSelected}
-        />
+        {props.run === null ? (
+          <EmptyAxisState axis={props.axis} />
+        ) : (
+          <SubjectTable
+            subjects={props.subjects}
+            assessments={assessments}
+            selected={selected}
+            onSelect={handleSelect}
+          />
+        )}
       </div>
       <aside className="naught-panel">
         <SubjectPanel
@@ -84,8 +93,48 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
       </aside>
       <div className="naught-strip">
         <DeltaStrip delta={props.delta} freshness={freshness} />
-        <BlindSpots blindSpots={props.blindSpots} />
+        <BlindSpots blindSpots={props.blindSpots} hasRun={props.run !== null} />
       </div>
     </div>
   );
+}
+
+/** Shown when no collector has run on the selected axis yet. */
+function EmptyAxisState({ axis }: { axis: Axis }): React.ReactElement {
+  return (
+    <NonIdealState
+      icon="eye-off"
+      title={`No data for ${axis}`}
+      description="No collector ran on this axis. Naught has no observations for it. This state does not mean the axis is clean."
+      layout="vertical"
+    />
+  );
+}
+
+function findSelectedSubject(
+  subjects: SubjectRow[],
+  selected: string | null,
+): SubjectRow | null {
+  if (selected === null) {
+    return null;
+  }
+  return subjects.find((row) => row.subject === selected) ?? null;
+}
+
+function findSubjectAssessment(
+  subject: SubjectRow | null,
+  assessments: ReadonlyMap<string, AssessmentRow>,
+): AssessmentRow | null {
+  if (subject === null) {
+    return null;
+  }
+  return (
+    assessments.get(subjectKey(subject.subject, subject.container)) ?? null
+  );
+}
+
+/** Update the browser URL without triggering a full server re-fetch per click. */
+function syncSelectionUrl(axis: Axis, subject: string): void {
+  const nextUrl = selectionHref(axis, subject);
+  window.history.replaceState(null, "", nextUrl);
 }

@@ -1,7 +1,7 @@
-import { Icon, type IconName, type Intent } from '@blueprintjs/core';
-import type { DeltaView, SubjectChange } from '@naught/shared';
-import { Verdict } from '@/components/Verdict';
-import { staleCaveat, type LakeFreshness } from '@/lib/freshness';
+import { Icon, type IconName, type Intent } from "@blueprintjs/core";
+import type { DeltaView, SubjectChange } from "@naught/shared";
+import { Verdict } from "@/components/Verdict";
+import { staleCaveat, type LakeFreshness } from "@/lib/freshness";
 
 /** Drift value meaning "not present in that run at all". Matches lake/delta.ts. */
 const ABSENT = -1;
@@ -35,7 +35,7 @@ export function DeltaStrip({
       <p className="naught-label">
         Since last run
         <span className="bp6-text-muted">
-          {delta.runs} run{delta.runs === 1 ? '' : 's'} in lake
+          {delta.runs} run{delta.runs === 1 ? "" : "s"} in lake
         </span>
       </p>
       {caveat === null ? (
@@ -48,6 +48,13 @@ export function DeltaStrip({
 }
 
 function body(delta: DeltaView): React.ReactElement {
+  if (delta.runs === 0) {
+    return (
+      <Verdict tone="settled" says="No run exists on this axis.">
+        No collector ran on this axis. There is no earlier run to compare.
+      </Verdict>
+    );
+  }
   if (delta.previousAt === null) {
     return (
       <Verdict tone="settled" says="First run on this axis.">
@@ -86,15 +93,15 @@ function NothingMoved({ delta }: { delta: DeltaView }): React.ReactElement {
   const open = delta.openFindings;
   return (
     <Verdict
-      tone={open === 0 ? 'settled' : 'attention'}
+      tone={open === 0 ? "settled" : "attention"}
       says={
         open === 0
-          ? 'Nothing to act on.'
-          : `${open} finding${open === 1 ? '' : 's'} open, none of them new.`
+          ? "Nothing to act on."
+          : `${open} finding${open === 1 ? "" : "s"} open, none of them new.`
       }
     >
       Unchanged since {at(delta.previousAt)}
-      {open === 0 ? ', and nothing was open then either' : ''}.
+      {open === 0 ? ", and nothing was open then either" : ""}.
     </Verdict>
   );
 }
@@ -104,14 +111,14 @@ function Moved({ delta }: { delta: DeltaView }): React.ReactElement {
   return (
     <>
       <Verdict
-        tone={worse === 0 ? 'settled' : 'attention'}
+        tone={worse === 0 ? "settled" : "attention"}
         says={
           worse === 0
-            ? `${delta.changes.length} change${delta.changes.length === 1 ? '' : 's'}, none for the worse.`
-            : `${worse} subject${worse === 1 ? '' : 's'} got worse.`
+            ? `${delta.changes.length} change${delta.changes.length === 1 ? "" : "s"}, none for the worse.`
+            : `${worse} subject${worse === 1 ? "" : "s"} got worse.`
         }
       >
-        {delta.changes.length} change{delta.changes.length === 1 ? '' : 's'}{' '}
+        {delta.changes.length} change{delta.changes.length === 1 ? "" : "s"}{" "}
         since {at(delta.previousAt)} · {delta.openFindings} open in total.
       </Verdict>
       <ChangeList changes={delta.changes} />
@@ -127,9 +134,9 @@ function ChangeList({
   return (
     <ul
       style={{
-        margin: 'var(--naught-gap-2) 0 0',
+        margin: "var(--naught-gap-2) 0 0",
         padding: 0,
-        listStyle: 'none',
+        listStyle: "none",
       }}
     >
       {changes.map((change) => (
@@ -146,16 +153,16 @@ function worsened({ was, now }: SubjectChange): boolean {
 
 function at(iso: string | null): string {
   return iso === null
-    ? 'the previous run'
-    : `${iso.replace('T', ' ').slice(0, 19)} UTC`;
+    ? "the previous run"
+    : `${iso.replace("T", " ").slice(0, 19)} UTC`;
 }
 
 function ChangeLine({ change }: { change: SubjectChange }): React.ReactElement {
   const { verb, icon, intent } = classify(change);
   return (
-    <li style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+    <li style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12 }}>
       <Icon icon={icon} size={12} intent={intent} />
-      <span style={{ width: 66, color: 'var(--naught-muted)' }}>{verb}</span>
+      <span style={{ width: 66, color: "var(--naught-muted)" }}>{verb}</span>
       <span className="naught-mono">{change.subject}</span>
       <span className="bp6-text-muted">{range(change)}</span>
     </li>
@@ -169,11 +176,11 @@ function classify({ was, now }: SubjectChange): {
   intent: Intent;
 } {
   if (was === ABSENT)
-    return { verb: 'appeared', icon: 'plus', intent: 'warning' };
-  if (now === ABSENT) return { verb: 'gone', icon: 'minus', intent: 'success' };
+    return { verb: "appeared", icon: "plus", intent: "warning" };
+  if (now === ABSENT) return { verb: "gone", icon: "minus", intent: "success" };
   if (now > was)
-    return { verb: 'worsened', icon: 'arrow-up', intent: 'danger' };
-  return { verb: 'improved', icon: 'arrow-down', intent: 'success' };
+    return { verb: "worsened", icon: "arrow-up", intent: "danger" };
+  return { verb: "improved", icon: "arrow-down", intent: "success" };
 }
 
 function range({ was, now }: SubjectChange): string {

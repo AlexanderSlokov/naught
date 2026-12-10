@@ -24,7 +24,7 @@ is the definition of done for this phase.
 | Write them to an append-only Parquet lake, blind spots included | Done |
 | Answer §9's five questions from the lake, on the command line | Done |
 | Drop the derived cache and rebuild it to identical answers | Done |
-| **Read the deps axis without a terminal** | In progress |
+| Read the deps axis without a terminal | Done |
 
 ### Read the deps axis without a terminal
 

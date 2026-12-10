@@ -9,50 +9,9 @@ A task leaves this file when it is complete, and is described in
 
 ---
 
-## Phase 1 · Read the deps axis without a terminal
-
-**W5 — Choose the axis from the rail**
-*Files:* `apps/web/components/AxisRail.tsx`, `apps/web/app/page.tsx`
-*Depends on:* nothing outstanding
-The rail shows all five axes and marks which hold data, but the page is fixed
-to `deps`; the other four are not selectable. Harmless while only one collector
-exists, and a dead control the moment a second one lands.
-**Done when** clicking an axis with data loads it, and an axis without data
-explains that nothing has looked rather than doing nothing.
-
-**W5a — `@blueprintjs/table` does not render under React 19**
-*Files:* `apps/web/components/SubjectTable.tsx`
-*Depends on:* an upstream fix
-Tried and reverted on 2026-09-25. `Table2` mounts its chrome — quadrants,
-scroll containers, a body sized correctly at `numRows × rowHeight` — and then
-renders zero cells and zero column headers, with no console error. Reproduced
-in isolation on a bare three-row table outside the application's layout, with
-and without `reactStrictMode`, on both 6.2.4 and 6.2.6 (the newest release past
-the release-age window). `componentDidMount` only builds its locator when all
-three element refs are non-null, and without a locator `viewportRect` stays
-undefined and the body is never rendered; something in React 19.3 or Turbopack
-leaves one of those refs null.
-
-The hand-rolled `<table>` stays. It is denser than Table2's default, it reads
-correctly, and it works. What it gives up is virtualization and copy-out of a
-selected cell — neither of which matters at 313 rows, both of which will matter
-on the image axis.
-**Done when** a release of `@blueprintjs/table` renders cells under this
-toolchain, or the reason it cannot is understood well enough to work around.
-
-**W6 — Linkable selection**
-*Files:* `apps/web/components/Explorer.tsx`
-*Depends on:* W5
-Selection lives in component state, so a view cannot be sent to anyone. A
-`?axis=&subject=` URL parameter would fix it, at the cost of a Suspense
-boundary.
-**Done when** pasting a copied URL opens the same subject on the same axis.
-
----
-
 ## Phase 2 · A second axis, and the loop that closes itself
 
-**X4 — The image collector has no way to learn its declared digest**
+**The image collector has no way to learn its declared digest**
 *Files:* `apps/api/src/collectors/image-registry.collector.ts` (new),
 `apps/api/src/collectors/collector.registry.ts`, ARCHITECTURE §5
 *Depends on:* nothing outstanding
@@ -70,11 +29,11 @@ declared digest, an observed digest, and whether the tag moved; and a run agains
 an image carrying none of the three sources produces an unavailable axis naming
 all three rather than a drift of zero.
 
-**X5 — `GET /axes` cannot say "cannot be computed here"**
+**`GET /axes` cannot say "cannot be computed here"**
 *Files:* `packages/shared/src/findings.ts`,
 `apps/api/src/findings/findings.service.ts`,
 `apps/web/components/AxisRail.tsx`
-*Depends on:* X4 for the first axis that needs it
+*Depends on:* The image collector has no way to learn its declared digest
 `AxisAvailability.hasData` is a boolean, so "nothing has looked yet" and "this
 axis cannot be computed against these inputs" arrive at the interface as the
 same value. An operator fixes the first by pressing Collect and the second by
@@ -84,10 +43,16 @@ ADR 0004's unavailable state.
 renders each with its own sentence, including the one that names what is
 missing.
 
-**X3 — A deployed Naught has no way to record its first scope**
+**`@blueprintjs/table` does not render under React 19**
+*Files:* `apps/web/components/SubjectTable.tsx`
+*Depends on:* an upstream fix in `@blueprintjs/table` or React 19
+Moved from Phase 1 because the plain HTML `<table>` handles `deps` scale (about 313 rows) correctly. Virtualization and cell copy become necessary at `image` axis scale. `Table2` mounts its scroll containers and body height, but it renders zero cells and zero column headers under React 19.3 and Turbopack on versions 6.2.4 and 6.2.6.
+**Done when** a release of `@blueprintjs/table` renders cells under this toolchain, or we document a verified virtualization workaround.
+
+**A deployed Naught has no way to record its first scope**
 *Files:* `apps/api/src/collectors/`, `docker-compose.yml`, ARCHITECTURE §8
 *Depends on:* nothing outstanding
-Found while verifying X1 against `docker compose up`. The run button repeats the
+Found while verifying interactive collection against `docker compose up`. The run button repeats the
 scope of the last run that recorded one, and on a fresh deployment no run has.
 `make poc-here` does not help: it runs on the host against `./data`, while the
 containers read a volume. The only way to seed a scope today is to exec into the
@@ -100,7 +65,7 @@ Naught cannot collect anything without a shell.
 **Done when** a fresh `docker compose up` can run a collection from the
 interface without anyone entering a container.
 
-**X2 — Manifests for runs written before manifests existed**
+**Manifests for runs written before manifests existed**
 *Files:* `apps/api/src/lake/run-manifest.ts`
 *Depends on:* nothing outstanding
 A run sealed by an earlier build has Parquet files and no `.run.json`. The API
@@ -108,7 +73,7 @@ reports its coverage as unknown, which is correct and is also permanent — ther
 is no way to recover a denominator that was never recorded. Either accept that
 those runs read as unknown forever, or write a one-off tool that backfills a
 manifest with `expected: null` so the gap is explicit rather than incidental.
-Since X1 this has a second face. Manifests written before `CollectionRun.scope`
+Since `CollectionRun.scope` was added, this issue has a second face. Manifests written before `CollectionRun.scope`
 existed carry `null`, so the run they describe cannot be repeated from the
 interface; `POST /runs` refuses and names `make poc-here`. That refusal is
 correct and is also permanent for those runs, which is the same shape of problem

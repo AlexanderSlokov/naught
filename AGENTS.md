@@ -3,7 +3,7 @@
 Follow this sequence for all documentation changes in Naught:
 
 1. `ROADMAP.md`: Add each new capability here first. Assign a phase and a target version to each capability. Move items from `ROADMAP.md` to `BACKLOG.md`, except corrections to existing artifacts such as a wrong figure or a stale path.
-2. `BACKLOG.md`: Break each roadmap item into tasks here. List the files that each task modifies, its dependencies on other tasks, and an explicit "done when" condition. Group tasks by the artifact that they modify. Link the GitHub issue if one exists. The GitHub issue holds the discussion, and the backlog item holds the plan of record.
+2. `BACKLOG.md`: Break each roadmap item into tasks here. Write the full descriptive title of each task. Do not use task ID codes such as `W5` or `X4`. List the files that each task modifies, its dependencies on other tasks, and an explicit "done when" condition. Group tasks by the artifact that they modify. Link the GitHub issue if one exists. The GitHub issue holds the discussion, and the backlog item holds the plan of record.
 3. `CHANGELOG.md`: When a backlog task is complete, remove it from `BACKLOG.md`. Describe the result under `[Unreleased]` in `CHANGELOG.md`. Follow the Keep a Changelog format. Write each entry for an operator because entries become release notes verbatim. State what changed and why it matters.
 
 ## Documentation layout
@@ -16,12 +16,14 @@ Store Naught documentation in `docs/` and follow the [Diátaxis](https://diataxi
 - `docs/explanation/`: Understanding-oriented documents.
 - For UI work, follow the Palantir and Foundry reference documents in `docs/references/palantir-*.md`.
 
-## Documentation rules
+## Writing rules
 
-1. Write `*.md` artifacts, such as `CHANGELOG.md` and `ROADMAP.md`, as a technical writer for Kubernetes (`k8s`). Focus on clear and accurate explanations.
+1. Write every `*.md` file in ASD-STE100 (Simplified Technical English). Use ASD-STE100 as the single writing standard for all documentation. Focus on clear and accurate explanations.
    - Incorrect: `Naught will never make verdicts without coverage.` (This sentence does not define "verdicts" or "coverage".)
    - Correct: `Naught checked 200 of 200 packages, but it gathered data for 100 of 200 packages. The coverage of that check is 50%.` (The reader knows what "coverage" means and what it measures.)
-2. Treat documentation like code. Write precise and maintainable text so you rewrite it less and readers understand Naught faster.
+2. Write all user-facing text in Naught in ASD-STE100. This rule applies to UI labels, empty states, verdicts, CLI output, and error messages.
+3. Do not use task ID codes such as `W5` or `X4` in documentation or plans. Write the full task title instead.
+4. Treat documentation like code. Write precise and maintainable text so you rewrite it less and readers understand Naught faster.
 
 ## Code style
 
