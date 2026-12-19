@@ -44,10 +44,20 @@ renders each with its own sentence, including the one that names what is
 missing.
 
 **`@blueprintjs/table` does not render under React 19**
-*Files:* `apps/web/components/SubjectTable.tsx`
-*Depends on:* an upstream fix in `@blueprintjs/table` or React 19
-Moved from Phase 1 because the plain HTML `<table>` handles `deps` scale (about 313 rows) correctly. Virtualization and cell copy become necessary at `image` axis scale. `Table2` mounts its scroll containers and body height, but it renders zero cells and zero column headers under React 19.3 and Turbopack on versions 6.2.4 and 6.2.6.
-**Done when** a release of `@blueprintjs/table` renders cells under this toolchain, or we document a verified virtualization workaround.
+*Files:* `apps/web/components/SubjectTable.tsx`, `apps/web/package.json`
+*Depends on:* nothing outstanding
+Moved from Phase 1 because the plain HTML `<table>` handles `deps` scale (about 313 rows) correctly. Virtualization and cell copy become necessary at `image` axis scale. `Table2` mounted its scroll containers and body height, but rendered zero cells and zero column headers under React 19.3 and Turbopack on versions 6.2.4 and 6.2.6.
+Per [ADR 0010](docs/references/adrs/0010-blueprint-table-and-react-version-strategy.md):
+1. Re-test the latest `@blueprintjs/table` `6.x` release (`6.3.8` or newer, which declares React 19 peer support) on the current React 19 + Next.js 16 toolchain.
+2. If it still fails to render cells, downgrade React (and Next.js if required) to React 18 if feasible without breaking core frontend features.
+3. If a downgrade is not feasible, document a verified virtualization workaround.
+**Done when** `@blueprintjs/table` renders cells and column headers in `SubjectTable.tsx` (either on React 19 with `6.3.8+` or after a verified React 18 downgrade that passes build, typecheck, and tests), or a verified virtualization alternative is documented.
+
+**Remove superseded operational axes from shared types and web rail**
+*Files:* `packages/shared/src/axis.ts`, `apps/web/components/AxisRail.tsx`, `apps/web/lib/selection.test.ts`, `docs/references/lake-schema.md`
+*Depends on:* nothing outstanding
+[ADR 0009](docs/references/adrs/0009-focus-axes-on-software-supply-chain.md) supersedes `placement`, `config`, and `credentials` so Naught focuses on software supply chain axes only. Those three values still exist in `Axis` and appear in the left rail as empty axes.
+**Done when** `placement`, `config`, and `credentials` are removed from the active `Axis` enum, `AxisRail` displays only supply chain axes (`deps`, `image`), and all shared, API, and web tests pass.
 
 **A deployed Naught has no way to record its first scope**
 *Files:* `apps/api/src/collectors/`, `docker-compose.yml`, ARCHITECTURE §8

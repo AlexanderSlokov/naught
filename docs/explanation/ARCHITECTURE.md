@@ -6,7 +6,7 @@ Read `../../README.md` first for what Naught is and why it exists. This document
 
 ### Axis
 
-One kind of decaying aspect that affecting your software, and the attribute measured for it: `deps`, `image`, `placement`, `config`, `credentials`. Every axis asks: *what was declared to be a well-being(healthy) software, what is observed, how far apart are they*. One data model serves all five of them.
+One kind of software supply chain decay that affects your software, and the attribute measured for it: `deps` and `image`. Every axis asks: *what was declared, what is observed, how far apart are they*. One data model serves all axes. Earlier operational axes (`placement`, `config`, `credentials`) are superseded per [ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md).
 
 ### Collector
 
@@ -276,11 +276,11 @@ Claims stream to the sink rather than accumulating in a return value: a monorepo
 | ------------------------ | ---------- | ------------------------------------------ | --------------------------------------- | ------------------------------------------------------------ | ------------------------------------------ |
 | **Dependency rot**       | **v1**     | what you used to built + how well are them | what upstream now says about it         | Read lock files from git, query OSV batch API                | Query a running GUAC instance over GraphQL |
 | **Base image tag drift** | **v1**     | base image digest at build time            | digest of that same tag resolves to now | Read Dockerfile/build metadata, resolve tag against registry | —                                          |
-| Placement drift          | suppressed | the scheduling blueprint                   | where workloads actually run            | Compare a scheduling blueprint to actual placement           | —                                          |
-| Configuration drift      | suppressed | declared node state                        | node state now                          | Read declared state from a repo, compare to observed         | Read from a sibling tool if present        |
-| Credential staleness     | suppressed | intended lifetime                          | time since last rotation                | Age since last rotation, from metadata only                  | —                                          |
+| Placement drift          | superseded | the scheduling blueprint                   | where workloads actually run            | Out of scope ([ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md)) | —                                          |
+| Configuration drift      | superseded | declared node state                        | node state now                          | Out of scope ([ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md)) | —                                          |
+| Credential staleness     | superseded | intended lifetime                          | time since last rotation                | Out of scope ([ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md)) | —                                          |
 
-The three `later` axes exist in the `Axis` enum and in the data model but are re-evaluating, as if Naught really need to collect 3 of them as "decay axis" or out-of-scope. (Just use the Occam's Razor, or YNGNI to decide.)
+The three operational axes (`placement`, `config`, `credentials`) are superseded by [ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md). Dedicated operational tools handle those domains better; Naught focuses on software supply chain axes only.
 
 ### Base image tag drift, specifically
 
@@ -470,7 +470,7 @@ Stated once: **compaction changes how many files sit under an axis, and never th
 
 ### Settled, do not reopen without an ADR
 
-Unit of the graph (package version, purl) · retention (indefinite, compacted) · storage engine (Parquet + DuckDB) · blind spot handling (coverage on every verdict, no refusal threshold; stored as `not_assessable` evidence, read only through views) · evidence as the unit of the lake (one row per claim, two-axis grading, ADR 0007 and 0008) · first axes (dependency rot, base image tag drift) · always-on service · `declared` for base images (three sources in order, then *unavailable*) · schema evolution (additive within a version, upgrade stops across one) · compaction (row-preserving, verified, mark before delete).
+Unit of the graph (package version, purl) · retention (indefinite, compacted) · storage engine (Parquet + DuckDB) · blind spot handling (coverage on every verdict, no refusal threshold; stored as `not_assessable` evidence, read only through views) · evidence as the unit of the lake (one row per claim, two-axis grading, ADR 0007 and 0008) · supply-chain-only axes (`deps`, `image`; operational axes `placement`, `config`, `credentials` superseded by [ADR 0009](../references/adrs/0009-focus-axes-on-software-supply-chain.md)) · always-on service · `declared` for base images (three sources in order, then *unavailable*) · schema evolution (additive within a version, upgrade stops across one) · compaction (row-preserving, verified, mark before delete) · `@blueprintjs/table` verification and React downgrade fallback ([ADR 0010](../references/adrs/0010-blueprint-table-and-react-version-strategy.md)).
 
 ---
 

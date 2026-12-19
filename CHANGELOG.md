@@ -17,6 +17,21 @@ Entries are written for an operator: what changed, and why it mattered.
 > partition directory the command cannot write to is reported and left as it
 > was; fix the directory's permissions and run the command again.
 
+### Changed
+
+- **Naught now focuses on software supply chain axes only.**
+  The planned Phase 3 operational axes (`placement`, `config`, and
+  `credentials`) are superseded. Dedicated operational tools manage workload
+  placement, host configuration, and credential rotation better than a supply
+  chain observer can. Naught will focus on `deps`, `image`, and future software
+  supply chain axes.
+  [ADR 0009](docs/references/adrs/0009-focus-axes-on-software-supply-chain.md)
+- **Table virtualization strategy updated for `@blueprintjs/table`.**
+  Naught will re-test `@blueprintjs/table` `6.3.8+` on React 19 first, and
+  accept a controlled downgrade to React 18 if rendering still fails without
+  breaking core frontend features.
+  [ADR 0010](docs/references/adrs/0010-blueprint-table-and-react-version-strategy.md)
+
 ### Added
 
 - **Operators can select any axis from the left rail.**

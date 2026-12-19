@@ -165,10 +165,16 @@ lake that has not been migrated refuses to serve and prints the command to run.
 
 ---
 
-## Phase 3 — The remaining axes
+## Phase 3 — Deeper software supply chain axes
 
 **Target: v0.3.0**
 
-`placement`, `config` and `credentials`. Listed so the shape of the whole is
-visible; not designed yet, and deliberately so — the first two phases are
-expected to change what these should be.
+The earlier Phase 3 axes (`placement`, `config`, and `credentials`) are
+**superseded** by
+[ADR 0009](docs/references/adrs/0009-focus-axes-on-software-supply-chain.md).
+Dedicated operational tools already manage workload placement, host
+configuration, and credential rotation. Naught focuses on software supply chain
+axes only.
+
+Phase 3 capabilities are not designed yet and will expand supply chain
+coverage beyond `deps` and `image` after Phase 2 is complete.
