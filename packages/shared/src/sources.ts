@@ -4,7 +4,7 @@ import type {
   ObservationKind,
   Reliability,
   SourceId,
-} from './vocabulary.js';
+} from "./vocabulary.js";
 
 /**
  * The sources a claim may cite, how far each is trusted for each kind of
@@ -12,7 +12,7 @@ import type {
  * `GRADING_VERSION`, and stamped onto every evidence row at write time
  * (ADR 0008). Changing a grade means a new version, never an edited row.
  */
-export const GRADING_VERSION = 'grading-v0';
+export const GRADING_VERSION = "grading-v1";
 
 export interface SourceEntry {
   readonly name: string;
@@ -27,18 +27,38 @@ export interface SourceEntry {
  */
 export const SOURCES: Readonly<Record<SourceId, SourceEntry>> = {
   osv: {
-    name: 'OSV.dev',
+    name: "OSV.dev",
     aggregator: true,
-    upstreams: ['ghsa', 'ossf-malicious-packages', 'nvd'],
+    upstreams: ["ghsa", "ossf-malicious-packages", "nvd"],
   },
-  'pnpm-lock': { name: 'pnpm lockfile', aggregator: false, upstreams: [] },
-  ghsa: { name: 'GitHub Advisory Database', aggregator: false, upstreams: [] },
-  'ossf-malicious-packages': {
-    name: 'OpenSSF Malicious Packages',
+  "pnpm-lock": { name: "pnpm lockfile", aggregator: false, upstreams: [] },
+  ghsa: { name: "GitHub Advisory Database", aggregator: false, upstreams: [] },
+  "ossf-malicious-packages": {
+    name: "OpenSSF Malicious Packages",
     aggregator: false,
     upstreams: [],
   },
-  nvd: { name: 'NVD', aggregator: false, upstreams: [] },
+  nvd: { name: "NVD", aggregator: false, upstreams: [] },
+  "oci-image-config": {
+    name: "OCI image config annotations",
+    aggregator: false,
+    upstreams: [],
+  },
+  "build-provenance": {
+    name: "Build provenance record",
+    aggregator: false,
+    upstreams: [],
+  },
+  sbom: {
+    name: "SBOM document",
+    aggregator: false,
+    upstreams: [],
+  },
+  "oci-registry": {
+    name: "OCI container registry",
+    aggregator: false,
+    upstreams: [],
+  },
 };
 
 interface ReliabilityGrade {
@@ -48,15 +68,35 @@ interface ReliabilityGrade {
 
 /** Keyed by `${source}:${claimType}`, because trust depends on the claim. */
 const RELIABILITY_GRADES: Readonly<Record<string, ReliabilityGrade>> = {
-  'osv:advisory': {
-    reliability: 'A',
+  "osv:advisory": {
+    reliability: "A",
     rationale:
       'For "OSV lists this advisory", OSV is the authority on its own index.',
   },
-  'pnpm-lock:contains': {
-    reliability: 'A',
+  "pnpm-lock:contains": {
+    reliability: "A",
     rationale:
-      'The lockfile is the declaration itself; it cannot misreport what it pins.',
+      "The lockfile is the declaration itself; it cannot misreport what it pins.",
+  },
+  "oci-image-config:base_image": {
+    reliability: "A",
+    rationale:
+      "BuildKit writes org.opencontainers.image.base.digest directly into the image config at build time.",
+  },
+  "build-provenance:base_image": {
+    reliability: "A",
+    rationale:
+      "A build provenance attestation records the exact base image digest resolved by the builder.",
+  },
+  "sbom:base_image": {
+    reliability: "B",
+    rationale:
+      "An SBOM records the base image component digest, though it may be generated after the build step.",
+  },
+  "oci-registry:tag_digest": {
+    reliability: "A",
+    rationale:
+      "The OCI registry is authoritative for which digest its own tag points to when queried.",
   },
 };
 
@@ -73,7 +113,7 @@ export function reliabilityOf(
   source: SourceId,
   claimType: ClaimType,
 ): Reliability {
-  return RELIABILITY_GRADES[`${source}:${claimType}`]?.reliability ?? 'F';
+  return RELIABILITY_GRADES[`${source}:${claimType}`]?.reliability ?? "F";
 }
 
 /** Why a pair carries its grade, so an operator can dispute it. */
@@ -112,6 +152,8 @@ const HOUR_MS = 3_600_000;
 export const CLAIM_TTL_MS: Readonly<Record<ClaimType, number>> = {
   contains: 24 * HOUR_MS,
   advisory: 24 * HOUR_MS,
+  base_image: 24 * HOUR_MS,
+  tag_digest: 24 * HOUR_MS,
 };
 
 /**
@@ -132,9 +174,9 @@ export function staleAfterOf(claimType: ClaimType, observedAt: string): string {
 
 /** OSV advisory id prefixes, and the database each id was first written in. */
 const ORIGIN_BY_ID_PREFIX: readonly (readonly [string, SourceId])[] = [
-  ['GHSA-', 'ghsa'],
-  ['MAL-', 'ossf-malicious-packages'],
-  ['CVE-', 'nvd'],
+  ["GHSA-", "ghsa"],
+  ["MAL-", "ossf-malicious-packages"],
+  ["CVE-", "nvd"],
 ];
 
 /**
@@ -148,8 +190,8 @@ export function originSourceOf(
   source: SourceId,
   claimValue: Readonly<Record<string, unknown>>,
 ): SourceId {
-  const vuln = claimValue['vuln'];
-  if (source !== 'osv' || typeof vuln !== 'string') return source;
+  const vuln = claimValue["vuln"];
+  if (source !== "osv" || typeof vuln !== "string") return source;
   const match = ORIGIN_BY_ID_PREFIX.find(([prefix]) => vuln.startsWith(prefix));
   return match?.[1] ?? source;
 }

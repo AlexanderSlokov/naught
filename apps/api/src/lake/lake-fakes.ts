@@ -1,10 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { ConfigService } from '@nestjs/config';
-import type { Claim } from '@naught/shared';
-import { LakeService } from './lake.service.js';
-import { ParquetRunSink } from './parquet-run-sink.js';
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ConfigService } from "@nestjs/config";
+import type { Axis, Claim, RunReportInput } from "@naught/shared";
+import { LakeService } from "./lake.service.js";
+import { ParquetRunSink } from "./parquet-run-sink.js";
 
 /**
  * Test doubles for the lake. The SQL under test runs in DuckDB against real
@@ -17,7 +17,7 @@ export class ScratchConfig {
   constructor(private readonly dataDir: string) {}
 
   get(key: string): string | undefined {
-    return key === 'NAUGHT_DATA_DIR' ? this.dataDir : undefined;
+    return key === "NAUGHT_DATA_DIR" ? this.dataDir : undefined;
   }
 }
 
@@ -29,31 +29,39 @@ export class ScratchLake {
   ) {}
 
   static async create(): Promise<ScratchLake> {
-    const root = await mkdtemp(join(tmpdir(), 'naught-lake-'));
+    const root = await mkdtemp(join(tmpdir(), "naught-lake-"));
     const config = new ScratchConfig(root) as unknown as ConfigService;
     return new ScratchLake(root, new LakeService(config));
   }
 
-  /** Seals one run holding exactly `claims`, as `deps.osv` would. */
-  async seal(runId: string, startedAt: string, claims: Claim[]): Promise<void> {
+  /** Seals one run holding `claims` on the requested axis (default `deps`). */
+  async seal(
+    runId: string,
+    startedAt: string,
+    claims: Claim[],
+    axis: Axis = "deps",
+    reportOverrides: Partial<RunReportInput> = {},
+  ): Promise<void> {
+    const collectorId = axis === "image" ? "image.registry" : "deps.osv";
     const sink = new ParquetRunSink(
       this.lake,
       {
         runId,
-        axis: 'deps',
-        collectorId: 'deps.osv',
-        collectorVersion: '2.0.0',
+        axis,
+        collectorId,
+        collectorVersion: "2.0.0",
       },
       new Date(startedAt),
     );
     for (const c of claims) await sink.claim(c);
-    const scope = { targets: ['/repo/pnpm-lock.yaml'], since: null };
+    const scope = { targets: ["/repo/pnpm-lock.yaml"], since: null };
     await sink.seal(
       {
         observed: 0,
         expected: null,
         coverage: null,
         scopeCompleted: scope.targets,
+        ...reportOverrides,
       },
       scope,
     );
@@ -69,38 +77,38 @@ export class ScratchLake {
 export class ClaimFactory {
   constructor(
     private readonly observedAt: string,
-    private readonly container = '/repo/pnpm-lock.yaml',
+    private readonly container = "/repo/pnpm-lock.yaml",
   ) {}
 
   pinned(subject: string, declared: string): Claim {
     return {
       ...this.about(subject),
-      claimType: 'contains',
+      claimType: "contains",
       claimValue: { declared },
-      observationKind: 'observed',
-      sourceId: 'pnpm-lock',
+      observationKind: "observed",
+      sourceId: "pnpm-lock",
     };
   }
 
   listed(
     subject: string,
     vuln: string,
-    sourceId: Claim['sourceId'] = 'osv',
+    sourceId: Claim["sourceId"] = "osv",
   ): Claim {
     return {
       ...this.about(subject),
-      claimType: 'advisory',
+      claimType: "advisory",
       claimValue: { vuln },
-      observationKind: 'observed',
+      observationKind: "observed",
       sourceId,
     };
   }
 
-  clean(subject: string, sourceId: Claim['sourceId'] = 'osv'): Claim {
+  clean(subject: string, sourceId: Claim["sourceId"] = "osv"): Claim {
     return {
       ...this.about(subject),
-      claimType: 'advisory',
-      observationKind: 'absent_in_scope',
+      claimType: "advisory",
+      observationKind: "absent_in_scope",
       sourceId,
     };
   }
@@ -108,21 +116,21 @@ export class ClaimFactory {
   unanswered(subject: string): Claim {
     return {
       ...this.about(subject),
-      claimType: 'advisory',
-      observationKind: 'not_assessable',
-      notAssessableReason: 'unreachable-upstream',
-      note: 'OSV responded 503',
-      sourceId: 'osv',
+      claimType: "advisory",
+      observationKind: "not_assessable",
+      notAssessableReason: "unreachable-upstream",
+      note: "OSV responded 503",
+      sourceId: "osv",
     };
   }
 
   private about(
     subject: string,
-  ): Pick<Claim, 'observedAt' | 'subject' | 'subjectKind' | 'container'> {
+  ): Pick<Claim, "observedAt" | "subject" | "subjectKind" | "container"> {
     return {
       observedAt: this.observedAt,
       subject,
-      subjectKind: 'package_version',
+      subjectKind: "package_version",
       container: this.container,
     };
   }

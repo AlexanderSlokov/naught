@@ -18,6 +18,9 @@ services:
         required: false
     volumes:
       - naught-data:/var/lib/naught
+      - ./naught.config.json:/app/naught.config.json:ro
+      - ./pnpm-lock.yaml:/app/pnpm-lock.yaml:ro
+      - ./fixtures:/app/fixtures:ro
     ports:
       - "3001:3001"
     depends_on:

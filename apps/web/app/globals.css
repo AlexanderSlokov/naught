@@ -1,5 +1,6 @@
 @import "@blueprintjs/core/lib/css/blueprint.css";
 @import "@blueprintjs/icons/lib/css/blueprint-icons.css";
+@import "@blueprintjs/table/lib/css/table.css";
 
 /*
  * Every value here resolves to a Blueprint variable. Blueprint is Palantir's
@@ -125,7 +126,45 @@ body {
 .naught-table {
   grid-area: table;
   background: var(--naught-surface);
-  overflow: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.naught-table-host {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.naught-table .bp6-table-container {
+  flex: 1 1 auto;
+  height: 100%;
+  background: var(--naught-surface);
+  box-shadow: none;
+}
+
+.naught-table .bp6-table-cell {
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 26px;
+}
+
+.naught-table .bp6-table-cell[data-selected="true"] {
+  background: var(--bp-intent-primary-rest);
+  color: var(--bp-intent-primary-foreground);
+}
+
+.naught-table .bp6-table-cell[data-selected="true"] .naught-drift,
+.naught-table .bp6-table-cell[data-selected="true"] .naught-basis,
+.naught-table .bp6-table-cell[data-selected="true"] .naught-basis--attention,
+.naught-table .bp6-table-cell[data-selected="true"] .bp6-text-muted {
+  color: inherit;
 }
 
 .naught-panel {

@@ -8,6 +8,8 @@ Entries are written for an operator: what changed, and why it mattered.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 > **This release is an upgrade stop.** It changes the lake to schema version 2.
 > Before starting the API on an existing lake, run `make migrate-lake`, or under
 > compose `docker compose run --rm api node apps/api/dist/lake/migrate-lake.js`.
@@ -21,18 +23,48 @@ Entries are written for an operator: what changed, and why it mattered.
 
 - **Naught now focuses on software supply chain axes only.**
   The planned Phase 3 operational axes (`placement`, `config`, and
-  `credentials`) are superseded. Dedicated operational tools manage workload
-  placement, host configuration, and credential rotation better than a supply
-  chain observer can. Naught will focus on `deps`, `image`, and future software
-  supply chain axes.
+  `credentials`) are superseded and removed from the active `Axis` enum and left
+  rail. Dedicated operational tools manage workload placement, host
+  configuration, and credential rotation better than a supply chain observer
+  can. Naught focuses on `deps`, `image`, and future software supply chain axes.
   [ADR 0009](docs/references/adrs/0009-focus-axes-on-software-supply-chain.md)
-- **Table virtualization strategy updated for `@blueprintjs/table`.**
-  Naught will re-test `@blueprintjs/table` `6.3.8+` on React 19 first, and
-  accept a controlled downgrade to React 18 if rendering still fails without
-  breaking core frontend features.
+- **The subject table uses `@blueprintjs/table` (`Table2`) on React 19.**
+  `SubjectTable` now renders virtualized rows and column headers via
+  `@blueprintjs/table` `6.3.6` on React `19.3.0` and Next.js `16.3.5`, adding
+  cell clipboard copy (`Ctrl+C` / `Cmd+C`) and responsive column widths without
+  horizontal scroll.
   [ADR 0010](docs/references/adrs/0010-blueprint-table-and-react-version-strategy.md)
+- **`GET /axes` distinguishes `ready`, `empty`, and `unavailable`.**
+  `AxisAvailability` now includes `state`, `unavailableReason`, and
+  `missingSources`. The left rail and main view render different messages for
+  an axis where no collector has run yet (`empty`) versus an axis whose targets
+  lack required build-time declarations (`unavailable`).
 
 ### Added
+
+- **Base image tag drift collector (`image.registry`).**
+  Observes OCI container images and detects when a mutable base image tag in the
+  registry points to a different digest than the image was built against. Reads
+  the build-time base image digest from OCI base-image annotations, SLSA build
+  provenance, or CycloneDX/SPDX SBOM documents (in that order), and queries the
+  OCI Distribution Spec v2 registry (with Bearer token challenge exchange) for
+  the current tag digest. When no readable target in scope carries any of the
+  three build-time sources, the run marks the `image` axis `unavailable` and
+  lists all three sources instead of reporting zero drift.
+  [ADR 0004](docs/references/adrs/0004-where-declared-comes-from-for-base-images.md)
+- **Declarative scope configuration and automatic cron scheduling (`naught.config.json`).**
+  Operators declare target scopes, 5-field UTC cron schedules, drift thresholds,
+  and notification webhooks in `naught.config.json` (mounted read-only under
+  Docker Compose). A fresh `docker compose up` can now run collections from the
+  web interface or on schedule without anyone entering a container shell.
+- **Webhook drift notifications with coverage and deduplication.**
+  When a sealed run contains subjects that newly cross or worsen above the axis
+  drift threshold, Naught sends one consolidated JSON notification to the
+  configured webhook (`NAUGHT_WEBHOOK_URL` or `naught.config.json`). Every
+  notification includes the run's coverage (`observed`, `expected`, `coverage`),
+  affected targets, changed subjects, and the requested operator decision. A
+  persistent ledger (`notifications/ledger.json`) prevents unchanged findings
+  from firing again on subsequent runs.
 
 - **Operators can select any axis from the left rail.**
   Clicking an axis with data loads its subjects, assessments, delta, and blind

@@ -1,6 +1,6 @@
 {
   "name": "@naught/web",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
@@ -11,8 +11,9 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@blueprintjs/core": "6.18.0",
-    "@blueprintjs/icons": "6.13.0",
+    "@blueprintjs/core": "6.24.0",
+    "@blueprintjs/icons": "6.17.0",
+    "@blueprintjs/table": "6.3.6",
     "@naught/shared": "workspace:*",
     "next": "16.3.5",
     "react": "19.3.0",

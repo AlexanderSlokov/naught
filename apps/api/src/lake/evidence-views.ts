@@ -87,7 +87,7 @@ const SUBJECT_DRIFT_VIEWS = `
       FROM evidence_seen WHERE claimType = 'advisory'
       GROUP BY runId, subject, container
     ),
-    subject_drift AS (
+    deps_subject_drift AS (
       SELECT
         a.runId, a.observedAt, a.subject, a.container, d.declared,
         CASE WHEN a.listed = 0 THEN 'clean' ELSE array_to_string(a.advisories, ',') END AS observed,
@@ -97,6 +97,40 @@ const SUBJECT_DRIFT_VIEWS = `
       LEFT JOIN declared_subjects d
         ON d.runId = a.runId AND d.subject = a.subject
         AND d.container IS NOT DISTINCT FROM a.container
+    ),
+    declared_base_images AS (
+      SELECT runId, subject, container, max(claimValue->>'declared') AS declared
+      FROM evidence_seen WHERE claimType = 'base_image'
+      GROUP BY runId, subject, container
+    ),
+    answered_base_images AS (
+      SELECT
+        runId, subject, container,
+        max(observedAt) AS observedAt,
+        max(claimValue->>'observed') AS observedDigest
+      FROM evidence_seen
+      WHERE claimType = 'tag_digest' AND observationKind = 'observed'
+      GROUP BY runId, subject, container
+    ),
+    image_subject_drift AS (
+      SELECT
+        a.runId, a.observedAt, a.subject, a.container, d.declared,
+        a.observedDigest AS observed,
+        CASE
+          WHEN d.declared IS NULL OR a.observedDigest IS NULL THEN NULL
+          WHEN a.observedDigest = d.declared THEN 0.0
+          ELSE 1.0
+        END AS drift,
+        []::VARCHAR[] AS advisories
+      FROM answered_base_images a
+      LEFT JOIN declared_base_images d
+        ON d.runId = a.runId AND d.subject = a.subject
+        AND d.container IS NOT DISTINCT FROM a.container
+    ),
+    subject_drift AS (
+      SELECT * FROM deps_subject_drift
+      UNION ALL
+      SELECT * FROM image_subject_drift
     )`;
 
 /** Renders a TIMESTAMP column as the ISO string every API response carries. */
@@ -112,7 +146,7 @@ export function evidenceJsonSql(
   columns: Readonly<Record<string, string>>,
 ): string {
   const fields = Object.entries(columns).map(([name, type]) =>
-    type === 'TIMESTAMP' ? `'${name}': ${isoSql(name)}` : `'${name}': ${name}`,
+    type === "TIMESTAMP" ? `'${name}': ${isoSql(name)}` : `'${name}': ${name}`,
   );
-  return `CAST(to_json({${fields.join(', ')}}) AS VARCHAR)`;
+  return `CAST(to_json({${fields.join(", ")}}) AS VARCHAR)`;
 }

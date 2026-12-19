@@ -1,19 +1,19 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   coverageOf,
   type Axis,
   type Claim,
-  type RunReport,
+  type RunReportInput,
   type Scope,
-} from '@naught/shared';
-import type { Collector, RunSink } from './collector.js';
+} from "@naught/shared";
+import type { Collector, RunSink } from "./collector.js";
 import {
   readPnpmLock,
   toPurl,
   type LockEntry,
   type LockfileRead,
-} from './lockfile.js';
-import { OSV_CLIENT, type OsvAdvisory, type OsvClient } from './osv-client.js';
+} from "./lockfile.js";
+import { OSV_CLIENT, type OsvAdvisory, type OsvClient } from "./osv-client.js";
 
 const CHUNK = 100;
 
@@ -35,14 +35,14 @@ interface TargetContext {
  */
 @Injectable()
 export class DepsOsvCollector implements Collector {
-  readonly id = 'deps.osv';
-  readonly axis: Axis = 'deps';
-  readonly version = '2.0.0';
+  readonly id = "deps.osv";
+  readonly axis: Axis = "deps";
+  readonly version = "2.0.0";
   private readonly log = new Logger(DepsOsvCollector.name);
 
   constructor(@Inject(OSV_CLIENT) private readonly osv: OsvClient) {}
 
-  async collect(scope: Scope, sink: RunSink): Promise<RunReport> {
+  async collect(scope: Scope, sink: RunSink): Promise<RunReportInput> {
     const observedAt = new Date().toISOString();
     const tally = { observed: 0, expected: 0 };
     const scopeCompleted: string[] = [];
@@ -99,33 +99,33 @@ export class DepsOsvCollector implements Collector {
     err: unknown,
   ): Promise<void> {
     await ctx.sink.claim({
-      ...base(ctx, ctx.container, 'container'),
+      ...base(ctx, ctx.container, "container"),
       container: null,
-      claimType: 'contains',
-      sourceId: 'pnpm-lock',
+      claimType: "contains",
+      sourceId: "pnpm-lock",
       ...unseen(
-        'unparseable',
-        err instanceof Error ? err.message : 'cannot read lockfile',
+        "unparseable",
+        err instanceof Error ? err.message : "cannot read lockfile",
       ),
     });
   }
 
   private async unparseableKey(ctx: TargetContext, key: string): Promise<void> {
     await ctx.sink.claim({
-      ...base(ctx, key, 'lockfile_key'),
-      claimType: 'contains',
-      sourceId: 'pnpm-lock',
-      ...unseen('unparseable', 'lockfile key is not name@version'),
+      ...base(ctx, key, "lockfile_key"),
+      claimType: "contains",
+      sourceId: "pnpm-lock",
+      ...unseen("unparseable", "lockfile key is not name@version"),
     });
   }
 
   private async pinned(ctx: TargetContext, entry: LockEntry): Promise<void> {
     await ctx.sink.claim({
-      ...base(ctx, toPurl(entry), 'package_version'),
-      claimType: 'contains',
+      ...base(ctx, toPurl(entry), "package_version"),
+      claimType: "contains",
       claimValue: { declared: entry.version },
-      observationKind: 'observed',
-      sourceId: 'pnpm-lock',
+      observationKind: "observed",
+      sourceId: "pnpm-lock",
     });
   }
 
@@ -155,7 +155,7 @@ export class DepsOsvCollector implements Collector {
     try {
       answers = await this.osv.advisoriesFor(chunk);
     } catch (err) {
-      const note = err instanceof Error ? err.message : 'OSV query failed';
+      const note = err instanceof Error ? err.message : "OSV query failed";
       for (const entry of chunk) await this.unanswered(ctx, entry, note);
       return 0;
     }
@@ -171,10 +171,10 @@ export class DepsOsvCollector implements Collector {
     note: string,
   ): Promise<void> {
     await ctx.sink.claim({
-      ...base(ctx, toPurl(entry), 'package_version'),
-      claimType: 'advisory',
-      sourceId: 'osv',
-      ...unseen('unreachable-upstream', note),
+      ...base(ctx, toPurl(entry), "package_version"),
+      claimType: "advisory",
+      sourceId: "osv",
+      ...unseen("unreachable-upstream", note),
     });
   }
 
@@ -184,19 +184,19 @@ export class DepsOsvCollector implements Collector {
     advisories: OsvAdvisory[],
   ): Promise<void> {
     const about = {
-      ...base(ctx, toPurl(entry), 'package_version'),
-      claimType: 'advisory',
-      sourceId: 'osv',
+      ...base(ctx, toPurl(entry), "package_version"),
+      claimType: "advisory",
+      sourceId: "osv",
     } as const;
     if (advisories.length === 0) {
-      await ctx.sink.claim({ ...about, observationKind: 'absent_in_scope' });
+      await ctx.sink.claim({ ...about, observationKind: "absent_in_scope" });
       return;
     }
     for (const a of advisories) {
       await ctx.sink.claim({
         ...about,
         claimValue: { vuln: a.id },
-        observationKind: 'observed',
+        observationKind: "observed",
         sourceAssertedAt: a.modified,
       });
     }
@@ -207,8 +207,8 @@ export class DepsOsvCollector implements Collector {
 function base(
   ctx: TargetContext,
   subject: string,
-  subjectKind: Claim['subjectKind'],
-): Pick<Claim, 'observedAt' | 'subject' | 'subjectKind' | 'container'> {
+  subjectKind: Claim["subjectKind"],
+): Pick<Claim, "observedAt" | "subject" | "subjectKind" | "container"> {
   return {
     observedAt: ctx.observedAt,
     subject,
@@ -218,11 +218,11 @@ function base(
 }
 
 function unseen(
-  reason: NonNullable<Claim['notAssessableReason']>,
+  reason: NonNullable<Claim["notAssessableReason"]>,
   note: string,
-): Pick<Claim, 'observationKind' | 'notAssessableReason' | 'note'> {
+): Pick<Claim, "observationKind" | "notAssessableReason" | "note"> {
   return {
-    observationKind: 'not_assessable',
+    observationKind: "not_assessable",
     notAssessableReason: reason,
     note,
   };

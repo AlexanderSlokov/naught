@@ -1,7 +1,12 @@
-import type { Axis, CollectionRun, RunReport, Scope } from '@naught/shared';
-import type { Collector, RunSink } from '../collectors/collector.js';
-import type { ManifestStore } from './latest-scope.js';
-import type { CollectionJob, RunQueue } from './run-queue.js';
+import type {
+  Axis,
+  CollectionRun,
+  RunReportInput,
+  Scope,
+} from "@naught/shared";
+import type { Collector, RunSink } from "../collectors/collector.js";
+import type { ManifestStore, ScopeConfigSource } from "./latest-scope.js";
+import type { CollectionJob, RunQueue } from "./run-queue.js";
 
 /**
  * Doubles for the three things a run touches that a test must not: the lake,
@@ -44,9 +49,9 @@ export class FakeCollector implements Collector {
     readonly axis: Axis,
   ) {}
 
-  readonly version = '0.0.0-fake';
+  readonly version = "0.0.0-fake";
 
-  async collect(_scope: Scope, _sink: RunSink): Promise<RunReport> {
+  async collect(_scope: Scope, _sink: RunSink): Promise<RunReportInput> {
     return { observed: 0, expected: 0, coverage: null, scopeCompleted: [] };
   }
 }
@@ -56,5 +61,13 @@ export class FakeCollectorSource {
 
   all(): Collector[] {
     return this.collectors;
+  }
+}
+
+export class FakeScopeConfigSource implements ScopeConfigSource {
+  constructor(private readonly scopes: Partial<Record<Axis, Scope>> = {}) {}
+
+  configuredScope(axis: Axis): Scope | null {
+    return this.scopes[axis] ?? null;
   }
 }

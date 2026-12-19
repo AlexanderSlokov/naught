@@ -31,7 +31,7 @@ Naught measures *drifts* along several *axes*:
 | Axis          | Declared state                                  | Observed state                                 | Drift indicates                                           | Status     |
 |---------------|-------------------------------------------------|------------------------------------------------|-----------------------------------------------------------|------------|
 | Dependencies  | The package versions that your lock file pins   | What advisory sources report about them now    | Vulnerable, compromised, or abandoned packages            | Available  |
-| Base images   | The digest that a tag resolved to at build time | The digest that the same tag resolves to now   | The tag now points to a different image                   | Planned    |
+| Base images   | The digest that a tag resolved to at build time | The digest that the same tag resolves to now   | The tag now points to a different image                   | Available  |
 | Placement     | The scheduling plan                             | The nodes where workloads run                  | Workloads running outside their planned placement         | Superseded |
 | Configuration | The node state declared in your repository      | The current node state                         | Nodes whose configuration differs from the declared state | Superseded |
 | Credentials   | The intended lifetime of a credential           | The time since the credential was last rotated | Credentials in use past their intended lifetime           | Superseded |

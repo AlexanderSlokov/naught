@@ -1,8 +1,8 @@
 // noinspection SqlNoDataSourceInspection,SqlResolve
 // The SQL below runs against an in-memory DuckDB pointed at Parquet files.
 // There is no datasource to configure, by design.
-import type { DuckDBConnection } from '@duckdb/node-api';
-import { withEvidence } from './evidence-views.js';
+import type { DuckDBConnection } from "@duckdb/node-api";
+import { withEvidence } from "./evidence-views.js";
 
 /** Absent from a run entirely, as distinct from present with zero drift. */
 export const ABSENT = -1;
@@ -74,12 +74,14 @@ export async function deltaSinceLastRun(
 function changesSql(glob: string): string {
   return `${withEvidence(glob)},
     cur AS (
-      SELECT subject, drift FROM subject_drift
+      SELECT subject, max(drift) AS drift FROM subject_drift
       WHERE runId = (SELECT runId FROM latest_run)
+      GROUP BY subject
     ),
     prev AS (
-      SELECT subject, drift FROM subject_drift
+      SELECT subject, max(drift) AS drift FROM subject_drift
       WHERE runId = (SELECT runId FROM previous_run)
+      GROUP BY subject
     )
     SELECT
       coalesce(cur.subject, prev.subject) AS subject,

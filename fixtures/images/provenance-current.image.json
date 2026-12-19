@@ -1,0 +1,18 @@
+{
+  "imageRef": "ghcr.io/naught/web:0.2.0",
+  "provenance": {
+    "predicate": {
+      "buildDefinition": {
+        "resolvedDependencies": [
+          {
+            "uri": "pkg:oci/node?repository_url=docker.io/library/node&tag=22-bookworm-slim",
+            "digest": {
+              "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "observedBaseDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+}

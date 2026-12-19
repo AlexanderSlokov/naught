@@ -54,6 +54,7 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
   );
   const subject = findSelectedSubject(props.subjects, selected);
   const assessment = findSubjectAssessment(subject, assessments);
+  const axisEntry = props.axes.find((a) => a.axis === props.axis);
   const handleSelect = (next: string): void => {
     setSelected(next);
     syncSelectionUrl(props.axis, next);
@@ -73,7 +74,9 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
         blindSpots={props.blindSpots.length}
       />
       <div className="naught-table">
-        {props.run === null ? (
+        {axisEntry?.state === "unavailable" ? (
+          <UnavailableAxisState entry={axisEntry} />
+        ) : props.run === null ? (
           <EmptyAxisState axis={props.axis} />
         ) : (
           <SubjectTable
@@ -105,7 +108,45 @@ function EmptyAxisState({ axis }: { axis: Axis }): React.ReactElement {
     <NonIdealState
       icon="eye-off"
       title={`No data for ${axis}`}
-      description="No collector ran on this axis. Naught has no observations for it. This state does not mean the axis is clean."
+      description="No collector ran on this axis. Naught has no observations for it. Press Collect or configure targets in naught.config.json. This state does not mean the axis is clean."
+      layout="vertical"
+    />
+  );
+}
+
+/**
+ * Shown when a collector ran and none of the targets in scope carried the
+ * build-time declarations required to compute the axis (ADR 0004).
+ */
+function UnavailableAxisState({
+  entry,
+}: {
+  entry: AxisAvailability;
+}): React.ReactElement {
+  const reason =
+    entry.unavailableReason ??
+    `Targets in scope lack the inputs required to compute ${entry.axis}.`;
+  return (
+    <NonIdealState
+      icon="ban-circle"
+      title={`${entry.axis} is unavailable for these targets`}
+      description={
+        <div style={{ maxWidth: 460, textAlign: "left" }}>
+          <p style={{ margin: "0 0 8px" }}>{reason}</p>
+          {entry.missingSources.length > 0 && (
+            <>
+              <p style={{ margin: "0 0 4px" }}>
+                Provide at least one of these build-time sources:
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                {entry.missingSources.map((src) => (
+                  <li key={src}>{src}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      }
       layout="vertical"
     />
   );

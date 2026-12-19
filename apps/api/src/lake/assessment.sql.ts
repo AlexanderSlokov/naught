@@ -1,46 +1,38 @@
 // noinspection SqlNoDataSourceInspection,SqlResolve
 // The SQL below runs against an in-memory DuckDB pointed at Parquet files.
 // There is no datasource to configure, by design.
-import { isoSql, withEvidence } from './evidence-views.js';
+import { isoSql, withEvidence } from "./evidence-views.js";
 
 /** The rule set below. Bumped whenever a state is decided differently. */
-export const ASSESSMENT_RULE_VERSION = 'assess-v0';
+export const ASSESSMENT_RULE_VERSION = "assess-v1";
 
 /**
- * One `known_advisories` assessment per subject in the latest run, as JSON.
+ * One assessment per subject in the latest run (`known_advisories` on `deps`,
+ * `base_image_drift` on `image`), rendered as JSON strings.
  *
- * Rule `assess-v0`, in order:
- * - `conflicting` — one row lists an advisory and another says none.
- * - `not_assessable` — nothing seen about advisories, and something unseen.
- * - `missing` — nothing at all about advisories for a declared subject.
+ * Rule `assess-v1`, in order:
+ * - `conflicting` — contradicting claims exist for the same subject.
+ * - `not_assessable` — nothing seen for the factor, and something unseen.
+ * - `missing` — nothing answered for a declared subject.
  * - `stale` — seen, but the oldest supporting row is past `staleAfter`.
  * - `established` — otherwise.
- *
- * Credibility 1 is assigned here and only here: a claim value asserted by two
- * or more distinct `originSourceId`s is confirmed (ADR 0008). Reliability A
- * sorts before B, so the best grade is the minimum.
  *
  * @example
  * await db.runAndReadAll(assessmentsSql(glob, new Date().toISOString()));
  */
 export function assessmentsSql(glob: string, asOf: string): string {
   const iso = checkedIso(asOf);
-  const at = `TIMESTAMP '${iso.replace('T', ' ').replace('Z', '')}'`;
+  const at = `TIMESTAMP '${iso.replace("T", " ").replace("Z", "")}'`;
   return `${withEvidence(glob)},
     ${latestRowsViews()},
-    judged AS (${judgedSelect(at)})
-    -- Keys are quoted: \`asOf\` unquoted parses as the ASOF keyword.
-    SELECT CAST(to_json({
-      'subject': subject, 'container': container, 'factor': 'known_advisories',
-      'state': state, 'value': {'listed': listed, 'advisories': advisories},
-      'supportingIds': supportingIds, 'conflictingIds': conflictingIds,
-      'sources': sources,
-      'bestReliability': bestReliability, 'bestCredibility': bestCredibility,
-      'observedAt': ${isoSql('observedAt')}, 'staleAfter': ${isoSql('staleAfter')},
-      'freshnessSeconds': CAST(epoch(${at}) - epoch(observedAt) AS BIGINT),
-      'ruleVersion': '${ASSESSMENT_RULE_VERSION}', 'asOf': '${iso}'
-    }) AS VARCHAR)
-    FROM judged ORDER BY subject, container`;
+    judged_deps AS (${judgedDepsSelect(at)}),
+    judged_images AS (${judgedImagesSelect(at)}),
+    combined_json AS (
+      ${advisoryJsonSelect(at, iso)}
+      UNION ALL
+      ${baseImageJsonSelect(at, iso)}
+    )
+    SELECT json_row FROM combined_json ORDER BY subject, container`;
 }
 
 /** The latest run's rows, summarised per subject. */
@@ -74,13 +66,31 @@ function latestRowsViews(): string {
         min(credibility) FILTER (WHERE claimType = 'advisory' AND ${seen}) AS credibility,
         min(staleAfter) FILTER (WHERE claimType = 'advisory' AND ${seen}) AS staleAfter,
         max(observedAt) AS observedAt
-      FROM latest WHERE subjectKind <> 'container'
+      FROM latest WHERE subjectKind IN ('package_version', 'lockfile_key')
+      GROUP BY subject, container
+    ),
+    per_image_subject AS (
+      SELECT subject, container,
+        max(claimValue->>'declared') FILTER (WHERE claimType = 'base_image' AND ${seen}) AS declaredDigest,
+        min(claimValue->>'observed') FILTER (WHERE claimType = 'tag_digest' AND observationKind = 'observed') AS observedDigest,
+        count(DISTINCT claimValue->>'observed') FILTER (WHERE claimType = 'tag_digest' AND observationKind = 'observed') AS distinctObserved,
+        count(*) FILTER (WHERE claimType = 'tag_digest' AND observationKind = 'observed') AS tagSeen,
+        count(*) FILTER (WHERE observationKind = 'not_assessable') AS unseen,
+        ${ids(`${seen}`)} AS seenIds,
+        ${ids(`claimType = 'tag_digest' AND observationKind = 'observed'`)} AS tagIds,
+        ${ids(`observationKind = 'not_assessable'`)} AS unseenIds,
+        coalesce(list_sort(list(DISTINCT sourceId)), []::VARCHAR[]) AS sources,
+        max(reliability) FILTER (WHERE ${seen}) AS limitingReliability,
+        max(credibility) FILTER (WHERE ${seen}) AS limitingCredibility,
+        min(staleAfter) FILTER (WHERE ${seen}) AS staleAfter,
+        max(observedAt) AS observedAt
+      FROM latest WHERE subjectKind = 'base_image_tag'
       GROUP BY subject, container
     )`;
 }
 
-/** Applies `assess-v0` to each subject. */
-function judgedSelect(at: string): string {
+/** Applies `assess-v1` to each `deps` subject. */
+function judgedDepsSelect(at: string): string {
   return `
     SELECT p.subject, p.container, p.listed, p.advisories, p.sources, p.bestReliability,
       p.observedAt, p.staleAfter,
@@ -102,6 +112,63 @@ function judgedSelect(at: string): string {
     FROM per_subject p
     LEFT JOIN origins o
       ON o.subject = p.subject AND o.container IS NOT DISTINCT FROM p.container`;
+}
+
+/** Applies `assess-v1` to each `image` subject. */
+function judgedImagesSelect(at: string): string {
+  return `
+    SELECT subject, container, declaredDigest, observedDigest, sources,
+      observedAt, staleAfter,
+      CASE
+        WHEN distinctObserved > 1 THEN 'conflicting'
+        WHEN tagSeen = 0 AND unseen > 0 THEN 'not_assessable'
+        WHEN tagSeen = 0 OR declaredDigest IS NULL THEN 'missing'
+        WHEN staleAfter < ${at} THEN 'stale'
+        ELSE 'established'
+      END AS state,
+      CASE
+        WHEN declaredDigest IS NOT NULL AND observedDigest IS NOT NULL
+          THEN observedDigest <> declaredDigest
+        ELSE NULL
+      END AS moved,
+      CASE WHEN tagSeen = 0 THEN unseenIds ELSE seenIds END AS supportingIds,
+      CASE WHEN distinctObserved > 1 THEN tagIds ELSE []::VARCHAR[] END AS conflictingIds,
+      CASE WHEN tagSeen = 0 THEN NULL ELSE limitingReliability END AS bestReliability,
+      CASE WHEN tagSeen = 0 THEN NULL ELSE limitingCredibility END AS bestCredibility
+    FROM per_image_subject`;
+}
+
+function advisoryJsonSelect(at: string, iso: string): string {
+  return `
+    SELECT subject, container, CAST(to_json({
+      'subject': subject, 'container': container, 'factor': 'known_advisories',
+      'state': state, 'value': {'listed': listed, 'advisories': advisories},
+      'supportingIds': supportingIds, 'conflictingIds': conflictingIds,
+      'sources': sources,
+      'bestReliability': bestReliability, 'bestCredibility': bestCredibility,
+      'observedAt': ${isoSql("observedAt")}, 'staleAfter': ${isoSql("staleAfter")},
+      'freshnessSeconds': CAST(epoch(${at}) - epoch(observedAt) AS BIGINT),
+      'ruleVersion': '${ASSESSMENT_RULE_VERSION}', 'asOf': '${iso}'
+    }) AS VARCHAR) AS json_row FROM judged_deps`;
+}
+
+function baseImageJsonSelect(at: string, iso: string): string {
+  return `
+    SELECT subject, container, CAST(to_json({
+      'subject': subject, 'container': container, 'factor': 'base_image_drift',
+      'state': state,
+      'value': {
+        'moved': moved,
+        'declaredDigest': declaredDigest,
+        'observedDigest': observedDigest
+      },
+      'supportingIds': supportingIds, 'conflictingIds': conflictingIds,
+      'sources': sources,
+      'bestReliability': bestReliability, 'bestCredibility': bestCredibility,
+      'observedAt': ${isoSql("observedAt")}, 'staleAfter': ${isoSql("staleAfter")},
+      'freshnessSeconds': CAST(epoch(${at}) - epoch(observedAt) AS BIGINT),
+      'ruleVersion': '${ASSESSMENT_RULE_VERSION}', 'asOf': '${iso}'
+    }) AS VARCHAR) AS json_row FROM judged_images`;
 }
 
 /**

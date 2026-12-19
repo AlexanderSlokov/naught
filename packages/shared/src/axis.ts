@@ -1,17 +1,11 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 /**
- * The axes of decay. Every axis is the same shape of question: what was
- * declared, what is observed, how far apart are they.
+ * The software supply chain axes of decay. Every axis asks the same question:
+ * what was declared, what is observed, and how far apart are they.
  *
- * `deps` and `image` ship first. The rest are in the model from the start so
- * that adding a collector never means changing the data format.
+ * Earlier operational axes (`placement`, `config`, `credentials`) are
+ * superseded per ADR 0009 so Naught focuses on software supply chain decay.
  */
-export const Axis = z.enum([
-  'deps',
-  'image',
-  'placement',
-  'config',
-  'credentials',
-]);
+export const Axis = z.enum(["deps", "image"]);
 export type Axis = z.infer<typeof Axis>;

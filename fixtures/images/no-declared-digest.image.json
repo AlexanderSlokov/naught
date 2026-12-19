@@ -1,0 +1,6 @@
+{
+  "imageRef": "ghcr.io/acme/legacy-api:2026.9",
+  "annotations": {},
+  "provenance": null,
+  "sbom": null
+}

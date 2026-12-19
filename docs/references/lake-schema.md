@@ -37,9 +37,9 @@ rewrite and no reader opens them.
 | `runId` | VARCHAR | no | UUID of the run that saw the claim. Equals the manifest's `runId`. |
 | `observedAt` | TIMESTAMP | no | When Naught looked, in UTC. One value per run. |
 | `collectorId` | VARCHAR | no | For example `deps.osv`. |
-| `axis` | VARCHAR | no | `deps`, `image`, `placement`, `config`, `credentials`. |
-| `subject` | VARCHAR | no | What the claim is about. A purl for `package_version`. |
-| `subjectKind` | VARCHAR | no | `package_version`, `lockfile_key` or `container`. |
+| `axis` | VARCHAR | no | `deps`, `image`. |
+| `subject` | VARCHAR | no | What the claim is about. A purl for `package_version` or `base_image_tag`. |
+| `subjectKind` | VARCHAR | no | `package_version`, `lockfile_key`, `container`, or `base_image_tag`. |
 | `objectId` | VARCHAR | yes | The other end, when the claim is an edge. Null on `deps`. |
 | `container` | VARCHAR | yes | Where the subject was found. On `deps`, the lockfile path. Null when the subject *is* the lockfile. |
 | `claimType` | VARCHAR | no | The question the claim answers. See [Claim types](#claim-types). |
@@ -51,7 +51,7 @@ rewrite and no reader opens them.
 | `originSourceId` | VARCHAR | no | The most original source behind `sourceId`. For an OSV advisory, the database its id belongs to. |
 | `reliability` | VARCHAR | no | A–F, for `(sourceId, claimType)`, stamped at write time. |
 | `credibility` | TINYINT | no | 1–6, by rule `credibility-v0`, stamped at write time. |
-| `gradingVersion` | VARCHAR | no | The grading the two grades came from. Currently `grading-v0`. |
+| `gradingVersion` | VARCHAR | no | The grading the two grades came from. Currently `grading-v1`. |
 | `sourceAssertedAt` | TIMESTAMP | yes | When the source made the claim. OSV's `modified` for an advisory. Null in rows rewritten from version 1. |
 | `validFrom` | TIMESTAMP | yes | When the claim became true in the world. Null on `deps`. |
 | `validTo` | TIMESTAMP | yes | When it stopped being true. Null on `deps`. |
@@ -64,10 +64,12 @@ rewrite and no reader opens them.
 
 ## Claim types
 
-| Claim type | Source on `deps` | Question | `claimValue` |
+| Claim type | Source | Question | `claimValue` |
 |---|---|---|---|
 | `contains` | `pnpm-lock` | Does the lockfile pin this subject? | `{"declared": version}` when observed |
 | `advisory` | `osv` | Does the source list an advisory against this subject? | `{"vuln": id}` when observed, `{}` otherwise |
+| `base_image` | `oci-image-config`, `build-provenance`, `sbom` | Which base image tag and build-time digest did the target image declare? | `{"baseImage": ref, "declared": digest}` when observed |
+| `tag_digest` | `oci-registry` | Which digest does the mutable base image tag resolve to now? | `{"observed": digest}` when observed |
 
 What one `deps.osv` run writes for each lockfile entry:
 
@@ -86,8 +88,8 @@ packages, 1 clean, 1 unparseable key) a run writes 21 rows: 8 `contains`, 12
 ## Not-assessable reasons
 
 `unsupported-ecosystem`, `unparseable`, `unreachable-upstream`, `rate-limited`,
-`access-denied`, `opaque-layer`, `vendored-binary`, `other`. These are the
-version 1 blind spot reasons, unchanged.
+`access-denied`, `opaque-layer`, `vendored-binary`, `missing-declared-digest`,
+`other`.
 
 ## Sources
 
@@ -98,12 +100,16 @@ version 1 blind spot reasons, unchanged.
 | `ghsa` | GitHub Advisory Database | no | — |
 | `ossf-malicious-packages` | OpenSSF Malicious Packages | no | — |
 | `nvd` | NVD | no | — |
+| `oci-image-config` | OCI image config annotations | no | — |
+| `build-provenance` | Build provenance record | no | — |
+| `sbom` | SBOM document | no | — |
+| `oci-registry` | OCI container registry | no | — |
 
 `originSourceId` for an OSV advisory is taken from the id prefix: `GHSA-` →
 `ghsa`, `MAL-` → `ossf-malicious-packages`, `CVE-` → `nvd`. Any other prefix
 keeps `osv`.
 
-## Grades, `grading-v0`
+## Grades, `grading-v1`
 
 **Reliability** by `(sourceId, claimType)`. An ungraded pair is `F`.
 
@@ -111,6 +117,10 @@ keeps `osv`.
 |---|---|---|---|
 | `osv` | `advisory` | A | For "OSV lists this advisory", OSV is the authority on its own index. |
 | `pnpm-lock` | `contains` | A | The lockfile is the declaration itself; it cannot misreport what it pins. |
+| `oci-image-config` | `base_image` | A | BuildKit writes `org.opencontainers.image.base.digest` directly into the image config at build time. |
+| `build-provenance` | `base_image` | A | A build provenance attestation records the exact base image digest resolved by the builder. |
+| `sbom` | `base_image` | B | An SBOM records the base image component digest, though it may be generated after the build step. |
+| `oci-registry` | `tag_digest` | A | The OCI registry is authoritative for which digest its own tag points to when queried. |
 
 **Credibility**, rule `credibility-v0`, by observation kind:
 
@@ -132,6 +142,8 @@ STIX 2.1 `confidence` on export: 1→90, 2→70, 3→50, 4→30, 5→10, 6→no 
 |---|---|
 | `contains` | 24 hours |
 | `advisory` | 24 hours |
+| `base_image` | 24 hours |
+| `tag_digest` | 24 hours |
 
 ## Derived views
 
@@ -147,7 +159,7 @@ Every query in the API starts from one of these.
 | `latest_run`, `previous_run` | the newest and second-newest run |
 | `subject_drift` | one per run and answered subject: `declared`, `observed` (`clean` or the sorted ids), `drift`, `advisories` |
 
-## Assessment states, `assess-v0`
+## Assessment states, `assess-v1`
 
 Returned by `GET /axes/:axis/assessments`, one per subject in the latest run.
 Each names the evidence ids it rests on (`supportingIds`, `conflictingIds`) and

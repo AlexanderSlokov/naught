@@ -254,7 +254,7 @@ Beside them sits the run's manifest, `{stem}.run.json`, holding the collector's 
 
 Rows record what was seen; they cannot record what the collector expected to see, and so they cannot answer *at what coverage*. A lake of 313 clean rows looks identical whether the collector read 313 packages or read 313 of 400 and gave up. Reconstructing the denominator from the rows would put the count at the mercy of the same collector that failed to count, which is what `RunSummary.expected` is nullable to prevent. The run states its coverage once, and every reader reads it rather than deriving it.
 
-The scope is recorded so that a run can be repeated without anyone naming a target again. The interface's one action is *look again*, and it can only mean that honestly if the lake remembers what was looked at. A manifest written before the field existed carries `null`, and a run that cannot say what it read is not repeated on a guess.
+The scope is recorded so that a run can be repeated without anyone naming a target again. The interface's one action is *look again*, and it can only mean that honestly if the lake or `naught.config.json` remembers what was looked at. A manifest written before `scope` or manifests existed carries `summary: null` and `scope: null` permanently: its coverage reads as `unknown` forever rather than being reconstructed from incomplete rows, and repeating that axis uses the declared targets in `naught.config.json`.
 
 What a run saw and what it could not see are rows of one file, told apart by `observationKind`. Schema version 1 kept them in separate files, because they shared column names and a glob matching both would have added each *could not see it* row to the list of things seen. Version 2 moves that guard from the file system to the read path: `apps/api/src/lake/evidence-views.ts` is the only module that reads evidence files, every query starts from its `evidence_seen` or `evidence_unseen` view, and a test enforces this ([ADR 0007](../references/adr/0007-evidence-replaces-observations-and-blind-spots.md)).
 
@@ -459,9 +459,9 @@ Two conditions gate step 3: the compacted file must hold exactly the rows of its
 
 Stated once: **compaction changes how many files sit under an axis, and never the multiset of rows in them.** Anything that cannot say that of itself is not compaction, and does not get to delete an original.
 
-### Still open
+#### The coverage denominator for base images
 
-- **The coverage denominator.** Coverage now has one definition and one computation (§12), which narrows this question to its hard part: what `expected` *is*, collector by collector. For a lock file it is the entry count, known before the first OSV request is sent. For a container image there is no equally obvious unit — layers, declared base images, packages resolved out of the filesystem are three different denominators that yield three different percentages of the same run. An honest `null` remains permitted; a collector that always returns `null` makes the guarantee decorative. The image collector must therefore name its denominator, or state in this document why it has none.
+Coverage has one definition (`observed / expected`), and each collector names what `expected` counts before sending external requests. For `deps.osv`, `expected` is the total number of lockfile package keys (`entries.length + unparseable.length`). For `image.registry`, `expected` is `scope.targets.length` — one base-image tag drift check per target container image in scope. When 3 of 40 target images lack all three build-time digest sources, `observed` is 37, those 3 images are recorded as `not_assessable` (`missing-declared-digest`), and `coverage` is `0.925`. When zero readable target images in scope carry any of the three sources, the axis reports itself `unavailable` and names all three remedies.
 
 ### Deferred on purpose
 

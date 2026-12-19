@@ -1,8 +1,13 @@
-import { randomUUID } from 'node:crypto';
-import type { Axis, RunTicket } from '@naught/shared';
-import type { Collector } from '../collectors/collector.js';
-import { latestScope, type ManifestStore } from './latest-scope.js';
-import type { CollectionJob, RunQueue } from './run-queue.js';
+import { randomUUID } from "node:crypto";
+import type { Axis, RunTicket } from "@naught/shared";
+import type { Collector } from "../collectors/collector.js";
+import {
+  EmptyScopeConfigSource,
+  resolveAxisScope,
+  type ManifestStore,
+  type ScopeConfigSource,
+} from "./latest-scope.js";
+import type { CollectionJob, RunQueue } from "./run-queue.js";
 
 /** A run is already queued or active for this collector. */
 export class RunInFlightError extends Error {
@@ -25,8 +30,9 @@ export class NoRecordedScopeError extends Error {
     // would remove the need for either — it does not exist yet.
     super(
       `no run on axis ${axis} has recorded a scope, so there is nothing to ` +
-        `repeat; record one by running a collection against this data ` +
-        `directory from the command line (in a checkout, 'make poc-here')`,
+        `repeat; declare targets in naught.config.json or record one by ` +
+        `running a collection against this data directory from the command ` +
+        `line (in a checkout, 'make poc-here')`,
     );
   }
 }
@@ -56,13 +62,18 @@ export class CollectionStarter {
     private readonly collectors: CollectorSource,
     private readonly manifests: ManifestStore,
     private readonly queue: RunQueue,
+    private readonly scopeConfig: ScopeConfigSource = new EmptyScopeConfigSource(),
   ) {}
 
   async start(axis: Axis): Promise<RunTicket> {
     const collector = this.collectorFor(axis);
     await this.refuseIfInFlight(collector.id);
 
-    const scope = await latestScope(this.manifests, axis);
+    const scope = await resolveAxisScope(
+      this.manifests,
+      this.scopeConfig,
+      axis,
+    );
     if (scope === null) throw new NoRecordedScopeError(axis);
 
     const runId = randomUUID();

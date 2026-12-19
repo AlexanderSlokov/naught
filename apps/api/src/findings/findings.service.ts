@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from "@nestjs/common";
 import {
   Axis,
   NotAssessableReason,
@@ -8,10 +8,10 @@ import {
   type LatestRun,
   type ProjectRef,
   type SubjectRow,
-} from '@naught/shared';
-import { LakeService } from '../lake/lake.service.js';
-import { deltaSinceLastRun } from '../lake/delta.js';
-import { readManifests } from '../lake/run-manifest.js';
+} from "@naught/shared";
+import { LakeService } from "../lake/lake.service.js";
+import { deltaSinceLastRun } from "../lake/delta.js";
+import { readManifests } from "../lake/run-manifest.js";
 import {
   blindSpotsSql,
   latestObservedAtSql,
@@ -19,7 +19,7 @@ import {
   openFindingsSql,
   projectsSql,
   subjectsSql,
-} from './findings.sql.js';
+} from "./findings.sql.js";
 
 /**
  * Reads the lake and answers the questions in ARCHITECTURE §9.
@@ -32,13 +32,33 @@ import {
 export class FindingsService {
   constructor(@Inject(LakeService) private readonly lake: LakeService) {}
 
-  /** Which axes hold data, so the interface can say so rather than imply it. */
+  /**
+   * Which axes hold data, have never run, or cannot be computed against the
+   * targets in scope (ADR 0004).
+   */
   async axes(): Promise<AxisAvailability[]> {
-    const checks = Axis.options.map(async (axis) => ({
+    return Promise.all(Axis.options.map((axis) => this.availabilityOf(axis)));
+  }
+
+  private async availabilityOf(axis: Axis): Promise<AxisAvailability> {
+    const [latest] = await readManifests(this.lake.runsDir, axis);
+    if (latest?.unavailableReason) {
+      return {
+        axis,
+        hasData: false,
+        state: "unavailable",
+        unavailableReason: latest.unavailableReason,
+        missingSources: latest.missingSources,
+      };
+    }
+    const hasFiles = await this.lake.hasFiles(axis);
+    return {
       axis,
-      hasData: await this.lake.hasFiles(axis),
-    }));
-    return Promise.all(checks);
+      hasData: hasFiles,
+      state: hasFiles ? "ready" : "empty",
+      unavailableReason: null,
+      missingSources: [],
+    };
   }
 
   async projects(axis: Axis): Promise<ProjectRef[]> {
@@ -70,7 +90,7 @@ export class FindingsService {
     const [manifest] = await readManifests(this.lake.runsDir, axis);
     return {
       axis,
-      collectorId: manifest?.collectorId ?? 'unknown',
+      collectorId: manifest?.collectorId ?? "unknown",
       observedAt: isoOf(observedAt),
       observed: manifest?.summary?.observed ?? counted,
       expected: manifest?.summary?.expected ?? null,
@@ -148,7 +168,7 @@ function nullableString(value: unknown): string | null {
  * rather than letting a parser guess a local zone.
  */
 function isoOf(value: unknown): string {
-  return new Date(`${String(value).replace(' ', 'T')}Z`).toISOString();
+  return new Date(`${String(value).replace(" ", "T")}Z`).toISOString();
 }
 
 /**
@@ -173,7 +193,7 @@ function parseAdvisories(value: unknown): string[] {
  * collector than this reader understands degrades to `other` rather than
  * dropping the row: an unrecognised blind spot is still a blind spot.
  */
-function toBlindSpotReason(value: unknown): BlindSpotRow['reason'] {
+function toBlindSpotReason(value: unknown): BlindSpotRow["reason"] {
   const parsed = NotAssessableReason.safeParse(value);
-  return parsed.success ? parsed.data : 'other';
+  return parsed.success ? parsed.data : "other";
 }

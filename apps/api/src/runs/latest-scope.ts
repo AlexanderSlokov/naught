@@ -1,4 +1,4 @@
-import type { Axis, CollectionRun, Scope } from '@naught/shared';
+import type { Axis, CollectionRun, Scope } from "@naught/shared";
 
 /**
  * Where recorded runs are read from. An interface rather than the function
@@ -7,6 +7,39 @@ import type { Axis, CollectionRun, Scope } from '@naught/shared';
 export interface ManifestStore {
   /** Every manifest under one axis, newest first. */
   manifests(axis: Axis): Promise<CollectionRun[]>;
+}
+
+/**
+ * Operator-declared scopes from `naught.config.json` (ARCHITECTURE §8).
+ * Allows a fresh deployment with an empty lake to run its first collection
+ * without anyone opening a container shell.
+ */
+export interface ScopeConfigSource {
+  configuredScope(axis: Axis): Scope | null;
+}
+
+/** Default no-op config source for callers and tests without a config file. */
+export class EmptyScopeConfigSource implements ScopeConfigSource {
+  configuredScope(_axis: Axis): Scope | null {
+    return null;
+  }
+}
+
+/**
+ * Resolves the scope to run on `axis`: takes the operator's declared scope in
+ * `naught.config.json` first, and falls back to `latestScope` from prior runs.
+ *
+ * @example
+ * const scope = await resolveAxisScope(manifests, configSource, 'deps');
+ */
+export async function resolveAxisScope(
+  store: ManifestStore,
+  configSource: ScopeConfigSource,
+  axis: Axis,
+): Promise<Scope | null> {
+  const configured = configSource.configuredScope(axis);
+  if (configured !== null) return configured;
+  return latestScope(store, axis);
 }
 
 /**

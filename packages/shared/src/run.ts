@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { Axis } from './axis.js';
+import { z } from "zod";
+import { Axis } from "./axis.js";
 
 /**
  * What a collector reports about its own run.
@@ -29,7 +29,7 @@ export function coverageOf(
  * `partial` is a sealed run that could not read every target it was pointed
  * at: `scopeCompleted` is shorter than `scope.targets`.
  */
-export const RunStatus = z.enum(['running', 'complete', 'partial', 'failed']);
+export const RunStatus = z.enum(["running", "complete", "partial", "failed"]);
 export type RunStatus = z.infer<typeof RunStatus>;
 
 /** What a collector is pointed at. */
@@ -47,15 +47,25 @@ export type Scope = z.infer<typeof Scope>;
  */
 export const RunReport = RunSummary.extend({
   scopeCompleted: z.array(z.string().min(1)),
+  /** Set when no target in scope carried the inputs required to compute the axis. */
+  unavailableReason: z.string().min(1).nullable().default(null),
+  /** Named remedies that would make an unavailable axis computable (ADR 0004). */
+  missingSources: z.array(z.string().min(1)).default([]),
 });
 export type RunReport = z.infer<typeof RunReport>;
+export type RunReportInput = z.input<typeof RunReport>;
 
-/** The summary alone, for the places that must not grow a field. */
+/**
+ * The summary alone, for the places that must not grow a field.
+ *
+ * @example
+ * summaryOf({ observed: 3, expected: 4, coverage: 0.75 });
+ */
 export function summaryOf({
   observed,
   expected,
   coverage,
-}: RunReport): RunSummary {
+}: RunSummary): RunSummary {
   return { observed, expected, coverage };
 }
 
@@ -111,6 +121,15 @@ export const CollectionRun = z.object({
    * lineage a compacted file keeps of its sources (ADR 0006).
    */
   migratedFrom: z.array(z.string().min(1)).nullable().default(null),
+
+  /**
+   * Non-null when the collector ran and none of the targets carried the
+   * build-time inputs required to compute this axis (ADR 0004).
+   */
+  unavailableReason: z.string().min(1).nullable().default(null),
+
+  /** All sources that would have satisfied the axis when it is unavailable. */
+  missingSources: z.array(z.string().min(1)).default([]),
 });
 export type CollectionRun = z.infer<typeof CollectionRun>;
 /** A manifest before parsing: fields with defaults may be left out. */
@@ -132,5 +151,5 @@ export function sealedStatusOf(
   scopeCompleted: readonly string[],
 ): RunStatus {
   const read = new Set(scopeCompleted);
-  return scope.targets.every((t) => read.has(t)) ? 'complete' : 'partial';
+  return scope.targets.every((t) => read.has(t)) ? "complete" : "partial";
 }

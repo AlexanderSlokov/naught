@@ -1,4 +1,4 @@
-import type { Axis, Claim, RunReport, Scope } from '@naught/shared';
+import type { Axis, Claim, RunReportInput, Scope } from "@naught/shared";
 
 /**
  * Where a collector puts what it saw. Calls are buffered into Parquet row
@@ -38,7 +38,7 @@ export interface Collector {
    * evidence row can say which parser produced it (`extractorVersion`).
    */
   readonly version: string;
-  collect(scope: Scope, sink: RunSink): Promise<RunReport>;
+  collect(scope: Scope, sink: RunSink): Promise<RunReportInput>;
 }
 
-export const COLLECTOR = Symbol('naught.collector');
+export const COLLECTOR = Symbol("naught.collector");

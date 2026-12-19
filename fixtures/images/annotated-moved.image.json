@@ -1,0 +1,8 @@
+{
+  "imageRef": "ghcr.io/naught/api:0.2.0",
+  "annotations": {
+    "org.opencontainers.image.base.name": "node:22-bookworm-slim",
+    "org.opencontainers.image.base.digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "observedBaseDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+}

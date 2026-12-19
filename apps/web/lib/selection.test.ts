@@ -5,15 +5,13 @@ describe("parseAxisParam", () => {
   it("accepts every valid axis name", () => {
     expect(parseAxisParam("deps")).toBe("deps");
     expect(parseAxisParam("image")).toBe("image");
-    expect(parseAxisParam("placement")).toBe("placement");
-    expect(parseAxisParam("config")).toBe("config");
-    expect(parseAxisParam("credentials")).toBe("credentials");
   });
 
-  it("defaults to deps when the parameter is missing or unknown", () => {
+  it("defaults to deps when the parameter is missing, unknown, or superseded", () => {
     expect(parseAxisParam(undefined)).toBe("deps");
     expect(parseAxisParam("")).toBe("deps");
     expect(parseAxisParam("unknown-axis")).toBe("deps");
+    expect(parseAxisParam("placement")).toBe("deps");
   });
 
   it("uses the first value when the query parameter repeats", () => {

@@ -4,11 +4,9 @@ import type { Axis, AxisAvailability } from "@naught/shared";
 import { selectionHref } from "@/lib/selection";
 
 /**
- * The five axes of decay, and which of them the lake actually holds data for.
- *
- * An axis with no data is shown and selectable, not hidden. Hiding it would
- * make the interface claim a completeness Naught does not have; selecting it
- * states clearly that no collector ran on that axis yet.
+ * The software supply chain axes of decay, and the status of each in the lake:
+ * `ready` (has computable observations), `empty` (no collector ran yet), or
+ * `unavailable` (ran against targets that lack build-time declarations).
  *
  * @example
  * <AxisRail axes={axes} selected="deps" blindSpots={0} />
@@ -27,21 +25,31 @@ export function AxisRail({
       <p className="naught-label" style={{ padding: "0 16px" }}>
         Axes
       </p>
-      {axes.map(({ axis, hasData }) => (
+      {axes.map((entry) => (
         <Link
-          key={axis}
-          href={selectionHref(axis)}
-          aria-current={axis === selected ? "page" : undefined}
+          key={entry.axis}
+          href={selectionHref(entry.axis)}
+          aria-current={entry.axis === selected ? "page" : undefined}
           className="naught-rail-link"
-          data-active={axis === selected}
-          data-empty={!hasData}
+          data-active={entry.axis === selected}
+          data-empty={entry.state === "empty"}
+          data-state={entry.state}
+          title={railTitle(entry)}
         >
           <Icon
-            icon={hasData ? "full-circle" : "circle"}
+            icon={railIcon(entry.state)}
             size={10}
-            intent={axis === selected ? "primary" : "none"}
+            intent={railIntent(entry, selected)}
           />
-          {axis}
+          <span>{entry.axis}</span>
+          {entry.state === "unavailable" && (
+            <span
+              className="bp6-text-muted naught-mono"
+              style={{ marginLeft: "auto", fontSize: 10 }}
+            >
+              unavailable
+            </span>
+          )}
         </Link>
       ))}
       <p className="naught-label" style={{ padding: "16px 16px 0" }}>
@@ -50,4 +58,30 @@ export function AxisRail({
       </p>
     </nav>
   );
+}
+
+function railIcon(
+  state: AxisAvailability["state"],
+): "full-circle" | "ban-circle" | "circle" {
+  if (state === "ready") return "full-circle";
+  if (state === "unavailable") return "ban-circle";
+  return "circle";
+}
+
+function railIntent(
+  entry: AxisAvailability,
+  selected: Axis,
+): "primary" | "warning" | "none" {
+  if (entry.state === "unavailable") return "warning";
+  return entry.axis === selected ? "primary" : "none";
+}
+
+function railTitle(entry: AxisAvailability): string {
+  if (entry.state === "unavailable") {
+    return entry.unavailableReason ?? `${entry.axis} cannot be computed here.`;
+  }
+  if (entry.state === "empty") {
+    return `No collector has run on ${entry.axis} yet.`;
+  }
+  return `${entry.axis} has observations.`;
 }

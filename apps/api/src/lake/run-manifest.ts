@@ -1,9 +1,9 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { CollectionRun, type CollectionRunInput } from '@naught/shared';
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { CollectionRun, type CollectionRunInput } from "@naught/shared";
 
 /** Manifests sit beside the Parquet files they describe, one per run. */
-export const MANIFEST_SUFFIX = '.run.json';
+export const MANIFEST_SUFFIX = ".run.json";
 
 /**
  * The manifest of one collection run, written next to its Parquet files.
@@ -16,6 +16,12 @@ export const MANIFEST_SUFFIX = '.run.json';
  * is exactly the failure `RunSummary.expected` is nullable to prevent.
  *
  * So the run states its own summary, once, and the reader reads it.
+ *
+ * Pre-manifest policy: runs written before manifests existed (or rewritten by
+ * `make migrate-lake` from unmanifested v1 Parquet files) carry `summary: null`
+ * and `scope: null` permanently. Their coverage reads as `unknown` forever
+ * rather than being reconstructed from incomplete rows, and repeating that
+ * axis uses the declared scope in `naught.config.json`.
  */
 export async function writeManifest(
   dir: string,
@@ -79,7 +85,7 @@ export async function parseManifest(
   path: string,
 ): Promise<CollectionRun | null> {
   try {
-    return CollectionRun.parse(JSON.parse(await readFile(path, 'utf8')));
+    return CollectionRun.parse(JSON.parse(await readFile(path, "utf8")));
   } catch {
     return null;
   }

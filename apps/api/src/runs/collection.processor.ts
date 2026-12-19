@@ -1,13 +1,14 @@
-import { Inject, Logger } from '@nestjs/common';
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import type { Job } from 'bullmq';
-import { summaryOf } from '@naught/shared';
-import { LakeService } from '../lake/lake.service.js';
-import { CollectorRegistry } from '../collectors/collector.registry.js';
-import { ParquetRunSink } from '../lake/parquet-run-sink.js';
-import { ProgressReportingSink } from '../lake/progress-reporting-sink.js';
-import { RunBroadcaster } from './run-broadcaster.js';
-import { COLLECTION_QUEUE, type CollectionJob } from './run-queue.js';
+import { Inject, Logger, Optional } from "@nestjs/common";
+import { Processor, WorkerHost } from "@nestjs/bullmq";
+import type { Job } from "bullmq";
+import { summaryOf, type Axis, type RunSummary } from "@naught/shared";
+import { LakeService } from "../lake/lake.service.js";
+import { CollectorRegistry } from "../collectors/collector.registry.js";
+import { ParquetRunSink } from "../lake/parquet-run-sink.js";
+import { ProgressReportingSink } from "../lake/progress-reporting-sink.js";
+import { NotificationEvaluator } from "../notifications/notification-evaluator.js";
+import { RunBroadcaster } from "./run-broadcaster.js";
+import { COLLECTION_QUEUE, type CollectionJob } from "./run-queue.js";
 
 /**
  * Runs one collection, off the request path.
@@ -26,6 +27,9 @@ export class CollectionProcessor extends WorkerHost {
     @Inject(LakeService) private readonly lake: LakeService,
     @Inject(CollectorRegistry) private readonly collectors: CollectorRegistry,
     @Inject(RunBroadcaster) private readonly events: RunBroadcaster,
+    @Optional()
+    @Inject(NotificationEvaluator)
+    private readonly notifications?: NotificationEvaluator,
   ) {
     super();
   }
@@ -54,11 +58,34 @@ export class CollectionProcessor extends WorkerHost {
       const sink = new ProgressReportingSink(parquet, this.events, runId);
       const report = await collector.collect(scope, sink);
       const sealed = await parquet.seal(report, scope);
-      this.events.sealed(runId, summaryOf(report), sealed.files);
+      const summary = summaryOf(report);
+      this.events.sealed(runId, summary, sealed.files);
       this.log.log(`${runId} sealed ${sealed.rows} evidence row(s)`);
+      await this.tryNotify(collector.axis, runId, summary);
     } catch (err) {
       await this.discard(parquet, runId, err);
       throw err;
+    }
+  }
+
+  private async tryNotify(
+    axis: Axis,
+    runId: string,
+    summary: RunSummary,
+  ): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      await this.notifications.notifyForRun(axis, runId, summary);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      this.log.error(
+        JSON.stringify({
+          event: "drift_notification_failed",
+          axis,
+          runId,
+          reason,
+        }),
+      );
     }
   }
 

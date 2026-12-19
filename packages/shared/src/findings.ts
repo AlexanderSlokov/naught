@@ -1,13 +1,13 @@
-import { z } from 'zod';
-import { Axis } from './axis.js';
-import { RunSummary } from './run.js';
-import { Evidence } from './evidence.js';
+import { z } from "zod";
+import { Axis } from "./axis.js";
+import { RunSummary } from "./run.js";
+import { Evidence } from "./evidence.js";
 import {
   Credibility,
   NotAssessableReason,
   Reliability,
   SourceId,
-} from './vocabulary.js';
+} from "./vocabulary.js";
 
 /**
  * What the read API returns, declared once and imported by both sides.
@@ -98,10 +98,20 @@ export const ProjectRef = z.object({
 });
 export type ProjectRef = z.infer<typeof ProjectRef>;
 
-/** Which axes the lake actually holds data for, so the rail can be honest. */
+/**
+ * Whether an axis has observations, has never run, or ran against inputs that
+ * lack the required build-time declarations (ADR 0004).
+ */
+export const AxisState = z.enum(["ready", "empty", "unavailable"]);
+export type AxisState = z.infer<typeof AxisState>;
+
+/** Which axes the lake actually holds computable data for, so the rail is honest. */
 export const AxisAvailability = z.object({
   axis: Axis,
   hasData: z.boolean(),
+  state: AxisState,
+  unavailableReason: z.string().nullable().default(null),
+  missingSources: z.array(z.string()).default([]),
 });
 export type AxisAvailability = z.infer<typeof AxisAvailability>;
 
@@ -110,11 +120,11 @@ export type AxisAvailability = z.infer<typeof AxisAvailability>;
  * states of the RFC's assessment layer; see `assessment.sql.ts` for the rule.
  */
 export const AssessmentState = z.enum([
-  'established',
-  'conflicting',
-  'stale',
-  'missing',
-  'not_assessable',
+  "established",
+  "conflicting",
+  "stale",
+  "missing",
+  "not_assessable",
 ]);
 export type AssessmentState = z.infer<typeof AssessmentState>;
 
@@ -127,15 +137,10 @@ export type AssessmentState = z.infer<typeof AssessmentState>;
  *   state: 'established', value: { listed: 5, advisories: ['GHSA-…'] },
  *   bestReliability: 'A', bestCredibility: 2, ruleVersion: 'assess-v0', … }
  */
-export const AssessmentRow = z.object({
+const AssessmentBase = z.object({
   subject: z.string().min(1),
   container: z.string().nullable(),
-  factor: z.literal('known_advisories'),
   state: AssessmentState,
-  value: z.object({
-    listed: z.int().nonnegative(),
-    advisories: z.array(z.string()),
-  }),
   /** The evidence the state rests on. Empty only when the state is `missing`. */
   supportingIds: z.array(z.string()),
   /** Rows that contradict `supportingIds`. Non-empty only when `conflicting`. */
@@ -151,6 +156,30 @@ export const AssessmentRow = z.object({
   ruleVersion: z.string().min(1),
   asOf: z.iso.datetime(),
 });
+
+export const AdvisoryAssessmentRow = AssessmentBase.extend({
+  factor: z.literal("known_advisories"),
+  value: z.object({
+    listed: z.int().nonnegative(),
+    advisories: z.array(z.string()),
+  }),
+});
+export type AdvisoryAssessmentRow = z.infer<typeof AdvisoryAssessmentRow>;
+
+export const BaseImageAssessmentRow = AssessmentBase.extend({
+  factor: z.literal("base_image_drift"),
+  value: z.object({
+    moved: z.boolean().nullable(),
+    declaredDigest: z.string().nullable(),
+    observedDigest: z.string().nullable(),
+  }),
+});
+export type BaseImageAssessmentRow = z.infer<typeof BaseImageAssessmentRow>;
+
+export const AssessmentRow = z.discriminatedUnion("factor", [
+  AdvisoryAssessmentRow,
+  BaseImageAssessmentRow,
+]);
 export type AssessmentRow = z.infer<typeof AssessmentRow>;
 
 /**

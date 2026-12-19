@@ -1,17 +1,18 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes } from "node:crypto";
 import {
   GRADING_VERSION,
   LAKE_SCHEMA_VERSION,
+  RunReport,
   sealedStatusOf,
   summaryOf,
   type Claim,
-  type RunReport,
+  type RunReportInput,
   type Scope,
-} from '@naught/shared';
-import type { LakeService } from './lake.service.js';
-import { stampClaim, type RunIdentity } from './claim-stamper.js';
-import { EvidenceFile } from './evidence-file.js';
-import { writeManifest } from './run-manifest.js';
+} from "@naught/shared";
+import type { LakeService } from "./lake.service.js";
+import { stampClaim, type RunIdentity } from "./claim-stamper.js";
+import { EvidenceFile } from "./evidence-file.js";
+import { writeManifest } from "./run-manifest.js";
 
 /** What `seal` wrote, for the caller to report. */
 export interface SealedRun {
@@ -37,7 +38,7 @@ export class ParquetRunSink {
    * DuckDB's COPY overwrites the first one without a word — append-only in
    * the design document and last-write-wins on disk.
    */
-  private readonly nonce = randomBytes(3).toString('hex');
+  private readonly nonce = randomBytes(3).toString("hex");
   private evidence?: EvidenceFile;
   private unseenCount = 0;
 
@@ -54,8 +55,8 @@ export class ParquetRunSink {
   ) {}
 
   private get stem(): string {
-    const hhmmss = this.startedAt.toISOString().slice(11, 19).replace(/:/g, '');
-    const collector = this.run.collectorId.replace(/\./g, '-');
+    const hhmmss = this.startedAt.toISOString().slice(11, 19).replace(/:/g, "");
+    const collector = this.run.collectorId.replace(/\./g, "-");
     return `${collector}--${hhmmss}-${this.nonce}`;
   }
 
@@ -79,7 +80,7 @@ export class ParquetRunSink {
   async claim(c: Claim): Promise<void> {
     const row = stampClaim(c, this.run);
     await this.file.append(row);
-    if (row.observationKind === 'not_assessable') this.unseenCount += 1;
+    if (row.observationKind === "not_assessable") this.unseenCount += 1;
   }
 
   /**
@@ -113,7 +114,8 @@ export class ParquetRunSink {
    * The summary is the collector's own account of its coverage and is taken as
    * given. Nothing downstream can recover it from the rows; see `run-manifest.ts`.
    */
-  async seal(report: RunReport, scope: Scope): Promise<SealedRun> {
+  async seal(reportInput: RunReportInput, scope: Scope): Promise<SealedRun> {
+    const report = RunReport.parse(reportInput);
     this.file.refuseIfFailed();
     this.refuseIfRowsAreMissing(report);
     const sealed = await this.file.seal(await this.lake.query());
@@ -136,6 +138,8 @@ export class ParquetRunSink {
       collectorVersion: this.run.collectorVersion,
       gradingVersion: GRADING_VERSION,
       scopeCompleted: report.scopeCompleted,
+      unavailableReason: report.unavailableReason,
+      missingSources: report.missingSources,
     });
     return { files, rows: this.file.rowCount, unseen: this.unseenCount };
   }

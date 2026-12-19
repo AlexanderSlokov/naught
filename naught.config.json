@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "axes": {
+    "deps": {
+      "enabled": true,
+      "targets": ["pnpm-lock.yaml"],
+      "cron": "0 */6 * * *",
+      "driftThreshold": 1
+    },
+    "image": {
+      "enabled": true,
+      "targets": ["node:22-bookworm-slim"],
+      "cron": "0 */6 * * *",
+      "driftThreshold": 1
+    }
+  },
+  "notifications": {
+    "webhookUrl": null
+  }
+}
