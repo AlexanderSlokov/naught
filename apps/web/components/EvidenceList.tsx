@@ -16,8 +16,11 @@ import type { EvidenceState } from '@/lib/use-subject-evidence';
  */
 export function EvidenceList({
   state,
+  container,
 }: {
   state: EvidenceState;
+  /** The container of the selected row. The API answers for every container. */
+  container: string | null;
 }): React.ReactElement | null {
   if (state.status === 'idle') return null;
   if (state.status === 'loading') return <Spinner size={16} />;
@@ -31,7 +34,9 @@ export function EvidenceList({
       />
     );
   }
-  const { latest, earlier, earlierRuns } = latestEvidence(state.rows);
+  const { latest, earlier, earlierRuns } = latestEvidence(
+    state.rows.filter((row) => row.container === container),
+  );
   return (
     <>
       <p className="naught-label">

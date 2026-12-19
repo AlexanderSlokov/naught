@@ -1,7 +1,7 @@
 // noinspection SqlNoDataSourceInspection,SqlResolve
 // The SQL below runs against an in-memory DuckDB pointed at Parquet files.
 // There is no datasource to configure, by design.
-import { withEvidence } from '../lake/evidence-views.js';
+import { withEvidence } from "../lake/evidence-views.js";
 
 /**
  * Every query the read API makes, in one place.
@@ -13,7 +13,7 @@ import { withEvidence } from '../lake/evidence-views.js';
  *
  * Each reads through `withEvidence`, never the files (ADR 0007).
  */
-const IN_LATEST = 'runId = (SELECT runId FROM latest_run)';
+const IN_LATEST = "runId = (SELECT runId FROM latest_run)";
 
 /** When the most recent run looked, in DuckDB's rendering; see `isoOf`. */
 export function latestObservedAtSql(glob: string): string {
@@ -25,7 +25,7 @@ export function subjectsSql(glob: string): string {
   return `${withEvidence(glob)}
     SELECT subject, container, declared, observed, drift, CAST(to_json(advisories) AS VARCHAR)
     FROM subject_drift WHERE ${IN_LATEST}
-    ORDER BY drift DESC, subject`;
+    ORDER BY drift DESC, subject, container`;
 }
 
 /** How many subjects the most recent run answered for. */

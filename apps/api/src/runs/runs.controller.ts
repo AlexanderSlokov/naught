@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Axis, type RunEvent, type RunTicket } from '@naught/shared';
 import {
+  AxisDisabledError,
   CollectionStarter,
   NoCollectorError,
   NoRecordedScopeError,
@@ -45,6 +46,8 @@ export class RunsController {
       return ticket;
     } catch (err) {
       if (err instanceof RunInFlightError)
+        throw new ConflictException(err.message);
+      if (err instanceof AxisDisabledError)
         throw new ConflictException(err.message);
       if (err instanceof NoRecordedScopeError)
         throw new ConflictException(err.message);

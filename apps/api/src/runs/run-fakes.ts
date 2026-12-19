@@ -65,9 +65,16 @@ export class FakeCollectorSource {
 }
 
 export class FakeScopeConfigSource implements ScopeConfigSource {
-  constructor(private readonly scopes: Partial<Record<Axis, Scope>> = {}) {}
+  constructor(
+    private readonly scopes: Partial<Record<Axis, Scope>> = {},
+    private readonly disabled: readonly Axis[] = [],
+  ) {}
 
   configuredScope(axis: Axis): Scope | null {
     return this.scopes[axis] ?? null;
+  }
+
+  isDisabled(axis: Axis): boolean {
+    return this.disabled.includes(axis);
   }
 }

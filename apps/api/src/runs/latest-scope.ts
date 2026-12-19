@@ -16,12 +16,18 @@ export interface ManifestStore {
  */
 export interface ScopeConfigSource {
   configuredScope(axis: Axis): Scope | null;
+  /** True only when the operator wrote `enabled: false` for this axis. */
+  isDisabled(axis: Axis): boolean;
 }
 
 /** Default no-op config source for callers and tests without a config file. */
 export class EmptyScopeConfigSource implements ScopeConfigSource {
   configuredScope(_axis: Axis): Scope | null {
     return null;
+  }
+
+  isDisabled(_axis: Axis): boolean {
+    return false;
   }
 }
 

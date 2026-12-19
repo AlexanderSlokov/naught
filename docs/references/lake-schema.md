@@ -69,7 +69,7 @@ rewrite and no reader opens them.
 | `contains` | `pnpm-lock` | Does the lockfile pin this subject? | `{"declared": version}` when observed |
 | `advisory` | `osv` | Does the source list an advisory against this subject? | `{"vuln": id}` when observed, `{}` otherwise |
 | `base_image` | `oci-image-config`, `build-provenance`, `sbom` | Which base image tag and build-time digest did the target image declare? | `{"baseImage": ref, "declared": digest}` when observed |
-| `tag_digest` | `oci-registry` | Which digest does the mutable base image tag resolve to now? | `{"observed": digest}` when observed |
+| `tag_digest` | `oci-registry` | Which digest does the mutable base image tag resolve to now? | `{"observed": digest}` when observed. When the tag points to an index that still lists the declared platform digest, `observed` is that platform digest and `tagDigest` is the index digest. |
 
 What one `deps.osv` run writes for each lockfile entry:
 

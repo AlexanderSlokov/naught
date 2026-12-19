@@ -8,6 +8,52 @@ Entries are written for an operator: what changed, and why it mattered.
 
 ## [Unreleased]
 
+### Security
+
+- **Naught sends the registry token to one registry only.** Version 0.2.0 sent
+  `NAUGHT_REGISTRY_TOKEN` to every registry that it called. An image names its
+  own base image, so the author of an image could make Naught send the token to
+  a registry of their choice. Set `NAUGHT_REGISTRY_HOST` together with the
+  token. The API does not start when the token has no host.
+- **A failed webhook delivery no longer writes the webhook URL to the log.** The
+  path of a Slack or Discord webhook URL is a secret. The log now shows only the
+  scheme and the host.
+
+### Fixed
+
+- **The `image` axis reads multi-platform images.** Naught reported the axis as
+  unavailable for images such as `node:22-bookworm-slim`, which do record their
+  base image. Naught now reads the annotations of each platform in the image
+  index. It also compares the declared digest with each platform digest of the
+  base tag, so an unmoved tag does not show drift.
+- **Naught reads the provenance record that BuildKit attaches to an image.**
+  Version 0.2.0 did not request this record from the registry. If a record names
+  more than one possible base image, as a multi-stage build does, Naught reports
+  a blind spot and does not guess. Naught does not read an SBOM from a registry
+  yet. It reads an SBOM only from a local `.image.json` file.
+- **A malformed base image name is one blind spot.** It stopped the full run
+  before.
+- **An unchanged finding does not cause a second notification after an outage.**
+  When a run could not assess a subject or read a target, Naught forgot that it
+  had reported the finding. A notification also no longer names targets that do
+  not have the finding, and no longer says `worsened` for a value that did not
+  change.
+- **Naught does not collect on an axis that has `"enabled": false`.** The Collect
+  button repeated the scope of an earlier run on that axis.
+- **Naught finds `naught.config.json` under `make dev`.** A relative file target
+  is now relative to the config file. `NAUGHT_SCHEDULE_CRON` now overrides the
+  schedules in the file. A misspelled key stops the API with an error. Before,
+  Naught ignored the key.
+- **Cron schedules follow the standard rules.** `5/15` means minutes 5, 20, 35
+  and 50; before, it meant only minute 5. When a schedule restricts the day of
+  the month and the day of the week, a match on one of them is sufficient.
+- **Two images that use the same base tag are two separate rows.** A click on the
+  second row selected the first row and showed its evidence. Shared links now
+  also contain the `container`.
+- **The Drift and Basis columns show their warning colors again.**
+- **The interface does not report `idle` while a second scheduled run is in
+  progress.**
+
 ## [0.2.0] - 2026-12-19
 
 > **This release is an upgrade stop.** It changes the lake to schema version 2.

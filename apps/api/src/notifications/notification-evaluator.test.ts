@@ -153,4 +153,75 @@ describe("NotificationEvaluator (ARCHITECTURE §7)", () => {
     });
     expect(cleared).toBeNull();
   });
+
+  const FULL = { observed: 1, expected: 1, coverage: 1 };
+  const LODASH = "pkg:npm/lodash@4.17.20";
+
+  it("does not repeat an unchanged finding after a run that could not assess it", async () => {
+    const run1 = new ClaimFactory(T1);
+    await scratch.seal(RUN_1, T1, [run1.listed(LODASH, "GHSA-1")]);
+    await evaluator.notifyForRun("deps", RUN_1, FULL);
+
+    const run2 = new ClaimFactory(T2);
+    await scratch.seal(RUN_2, T2, [run2.unanswered(LODASH)]);
+    await evaluator.notifyForRun("deps", RUN_2, FULL);
+
+    const run3 = new ClaimFactory(T3);
+    await scratch.seal(RUN_3, T3, [run3.listed(LODASH, "GHSA-1")]);
+    expect(await evaluator.notifyForRun("deps", RUN_3, FULL)).toBeNull();
+    expect(channel.delivered).toHaveLength(1);
+  });
+
+  it("does not repeat an unchanged finding after a run that could not read its lockfile", async () => {
+    const run1 = new ClaimFactory(T1);
+    await scratch.seal(RUN_1, T1, [run1.listed(LODASH, "GHSA-1")]);
+    await evaluator.notifyForRun("deps", RUN_1, FULL);
+
+    await scratch.seal(RUN_2, T2, [
+      {
+        observedAt: T2,
+        subject: "/repo/pnpm-lock.yaml",
+        subjectKind: "container",
+        container: null,
+        claimType: "contains",
+        observationKind: "not_assessable",
+        notAssessableReason: "unparseable",
+        note: "ENOENT",
+        sourceId: "pnpm-lock",
+      },
+    ]);
+    await evaluator.notifyForRun("deps", RUN_2, FULL);
+
+    const run3 = new ClaimFactory(T3);
+    await scratch.seal(RUN_3, T3, [run3.listed(LODASH, "GHSA-1")]);
+    expect(await evaluator.notifyForRun("deps", RUN_3, FULL)).toBeNull();
+  });
+
+  it("does not call a standing finding worsened when it was never reported", async () => {
+    const run1 = new ClaimFactory(T1);
+    await scratch.seal(RUN_1, T1, [run1.listed(LODASH, "GHSA-1")]);
+    const run2 = new ClaimFactory(T2);
+    await scratch.seal(RUN_2, T2, [run2.listed(LODASH, "GHSA-1")]);
+
+    const sent = await evaluator.notifyForRun("deps", RUN_2, FULL);
+    expect(sent?.events[0]).toMatchObject({
+      kind: "threshold_crossed",
+      previousDrift: 1,
+      currentDrift: 1,
+    });
+  });
+
+  it("names only the targets that carry the finding as affected", async () => {
+    const moved = new ClaimFactory(T1, "/repo/a/pnpm-lock.yaml");
+    const clean = new ClaimFactory(T1, "/repo/b/pnpm-lock.yaml");
+    await scratch.seal(RUN_1, T1, [
+      moved.listed(LODASH, "GHSA-1"),
+      clean.clean(LODASH),
+    ]);
+    const sent = await evaluator.notifyForRun("deps", RUN_1, FULL);
+    expect(sent?.events[0]?.affectedContainers).toEqual([
+      "/repo/a/pnpm-lock.yaml",
+    ]);
+    expect(sent?.affectedContainerCount).toBe(1);
+  });
 });

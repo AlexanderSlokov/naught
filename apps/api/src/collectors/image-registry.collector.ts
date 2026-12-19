@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ZodError } from "zod";
 import {
   coverageOf,
   type Axis,
@@ -15,11 +16,16 @@ import {
   type DeclaredBaseImage,
   type InspectedImageArtifacts,
 } from "./declared-base-digest.js";
-import { parseOciImageRef, toBaseImagePurl } from "./oci-ref.js";
+import {
+  parseOciImageRef,
+  toBaseImagePurl,
+  type OciImageRef,
+} from "./oci-ref.js";
 import {
   OCI_REGISTRY_CLIENT,
   RegistryHttpError,
   type OciRegistryClient,
+  type ResolvedTag,
 } from "./oci-registry-client.js";
 
 interface ImageTargetContext {
@@ -49,7 +55,7 @@ interface ImageRunTally {
 export class ImageRegistryCollector implements Collector {
   readonly id = "image.registry";
   readonly axis: Axis = "image";
-  readonly version = "1.0.0";
+  readonly version = "1.1.0";
   private readonly log = new Logger(ImageRegistryCollector.name);
 
   constructor(
@@ -104,6 +110,23 @@ export class ImageRegistryCollector implements Collector {
     return true;
   }
 
+  private async observeBaseTag(
+    ctx: ImageTargetContext,
+    declared: DeclaredBaseImage,
+    artifacts: InspectedImageArtifacts,
+  ): Promise<boolean> {
+    const baseRef = await readBaseRef(ctx, declared);
+    if (baseRef === null) return false;
+    const subject = toBaseImagePurl(baseRef);
+    await recordDeclaredBaseClaim(ctx, subject, declared);
+    const current = artifacts.observedBaseDigest
+      ? { digest: artifacts.observedBaseDigest, platformDigests: [] }
+      : await this.resolveBaseTag(ctx, subject, baseRef);
+    if (current === null) return false;
+    await recordObservedTagDigest(ctx, subject, declared, current);
+    return true;
+  }
+
   private async inspectTarget(
     ctx: ImageTargetContext,
   ): Promise<InspectedImageArtifacts | null> {
@@ -120,24 +143,43 @@ export class ImageRegistryCollector implements Collector {
     }
   }
 
-  private async observeBaseTag(
+  private async resolveBaseTag(
     ctx: ImageTargetContext,
-    declared: DeclaredBaseImage,
-    artifacts: InspectedImageArtifacts,
-  ): Promise<boolean> {
-    const baseRef = parseOciImageRef(declared.baseImageRef);
-    const subject = toBaseImagePurl(baseRef);
-    await recordDeclaredBaseClaim(ctx, subject, declared);
+    subject: string,
+    baseRef: OciImageRef,
+  ): Promise<ResolvedTag | null> {
     try {
-      const currentDigest =
-        artifacts.observedBaseDigest ??
-        (await this.registry.resolveTagDigest(baseRef));
-      await recordObservedTagDigest(ctx, subject, currentDigest);
-      return true;
+      return await this.registry.resolveTag(baseRef);
     } catch (err) {
       await recordUnreachableBaseTag(ctx, subject, err);
-      return false;
+      return null;
     }
+  }
+}
+
+/**
+ * The base image name comes from the target image, so it can be anything. A
+ * name that is not an image reference is one blind spot, not a failed run.
+ */
+async function readBaseRef(
+  ctx: ImageTargetContext,
+  declared: DeclaredBaseImage,
+): Promise<OciImageRef | null> {
+  try {
+    return parseOciImageRef(declared.baseImageRef);
+  } catch (err) {
+    await ctx.sink.claim({
+      observedAt: ctx.observedAt,
+      subject: ctx.target,
+      subjectKind: "container",
+      container: ctx.target,
+      claimType: "base_image",
+      observationKind: "not_assessable",
+      notAssessableReason: "unparseable",
+      note: err instanceof Error ? err.message : String(err),
+      sourceId: declared.sourceId,
+    });
+    return null;
   }
 }
 
@@ -154,7 +196,7 @@ function buildImageRunReport(
     coverage: coverageOf(tally.observed, expected),
     scopeCompleted,
     unavailableReason: allMissingDeclared
-      ? "No build-time base image digest was recorded for any image in scope."
+      ? "No build-time base image digest can be determined for any image that Naught read."
       : null,
     missingSources: allMissingDeclared ? [...MISSING_BASE_DIGEST_SOURCES] : [],
   };
@@ -180,18 +222,28 @@ async function recordDeclaredBaseClaim(
   });
 }
 
+/**
+ * A tag that still lists the declared digest has not moved, whether the build
+ * recorded the index digest or the digest of one platform in that index.
+ * `tagDigest` keeps what the tag itself points to when the two differ.
+ */
 async function recordObservedTagDigest(
   ctx: ImageTargetContext,
   subject: string,
-  observedDigest: string,
+  declared: DeclaredBaseImage,
+  current: ResolvedTag,
 ): Promise<void> {
+  const stillListed = current.platformDigests.includes(declared.declaredDigest);
+  const claimValue = stillListed
+    ? { observed: declared.declaredDigest, tagDigest: current.digest }
+    : { observed: current.digest };
   await ctx.sink.claim({
     observedAt: ctx.observedAt,
     subject,
     subjectKind: "base_image_tag",
     container: ctx.target,
     claimType: "tag_digest",
-    claimValue: { observed: observedDigest },
+    claimValue,
     observationKind: "observed",
     sourceId: "oci-registry",
   });
@@ -208,7 +260,7 @@ async function recordMissingDeclaredDigest(
     claimType: "base_image",
     observationKind: "not_assessable",
     notAssessableReason: "missing-declared-digest",
-    note: `No build-time digest recorded; requires one of: ${MISSING_BASE_DIGEST_SOURCES.join(", ")}.`,
+    note: `Naught cannot determine one build-time base image digest. The image needs one of: ${MISSING_BASE_DIGEST_SOURCES.join(", ")}.`,
     sourceId: "oci-image-config",
   });
 }
@@ -265,7 +317,8 @@ function classifyTargetError(err: unknown): {
     }
     return { reason: "unreachable-upstream", note };
   }
-  if (/Invalid OCI|Invalid image descriptor|SyntaxError/i.test(note)) {
+  const malformed = err instanceof SyntaxError || err instanceof ZodError;
+  if (malformed || /Invalid OCI|Invalid image descriptor/.test(note)) {
     return { reason: "unparseable", note };
   }
   return { reason: "unreachable-upstream", note };

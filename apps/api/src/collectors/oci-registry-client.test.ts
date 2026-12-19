@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseOciImageRef } from "./oci-ref.js";
 import {
   HttpOciRegistryClient,
@@ -33,7 +33,104 @@ class FakeRegistryHttpTransport implements RegistryHttpTransport {
   }
 }
 
+const AMD64_DIGEST = `sha256:${"a".repeat(64)}`;
+const ARM64_DIGEST = `sha256:${"b".repeat(64)}`;
+const ATTESTATION_DIGEST = `sha256:${"d".repeat(64)}`;
+const PROVENANCE_DIGEST = `sha256:${"e".repeat(64)}`;
+const GHCR_API = "https://ghcr.io/v2/acme/api";
+
+function ok(body: unknown): RegistryHttpResponse {
+  return { status: 200, headers: {}, bodyText: JSON.stringify(body) };
+}
+
+function platformEntry(
+  digest: string,
+  architecture: string,
+  annotations: Record<string, string> = {},
+): object {
+  return { digest, platform: { os: "linux", architecture }, annotations };
+}
+
 describe("HttpOciRegistryClient", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("reads the base annotations Docker Hub puts on each platform of an index", async () => {
+    const http = new FakeRegistryHttpTransport();
+    const amd64 = {
+      "org.opencontainers.image.base.name": "debian:bookworm-slim",
+      "org.opencontainers.image.base.digest": DIGEST_ONE,
+    };
+    http.enqueue(
+      `${GHCR_API}/manifests/1`,
+      ok({
+        manifests: [
+          platformEntry(ARM64_DIGEST, "arm64"),
+          platformEntry(AMD64_DIGEST, "amd64", amd64),
+        ],
+      }),
+    );
+    const inspected = await new HttpOciRegistryClient(http).inspectTargetImage(
+      parseOciImageRef("ghcr.io/acme/api:1"),
+    );
+    expect(inspected.annotations).toEqual(amd64);
+    expect(http.calls).toHaveLength(1);
+  });
+
+  it("reads the BuildKit provenance attestation when no annotation names the base", async () => {
+    const http = new FakeRegistryHttpTransport();
+    const attestation = {
+      digest: ATTESTATION_DIGEST,
+      annotations: {
+        "vnd.docker.reference.type": "attestation-manifest",
+        "vnd.docker.reference.digest": AMD64_DIGEST,
+      },
+    };
+    const layer = {
+      digest: PROVENANCE_DIGEST,
+      annotations: {
+        "in-toto.io/predicate-type": "https://slsa.dev/provenance/v0.2",
+      },
+    };
+    const statement = { predicate: { materials: [] } };
+    http.enqueue(
+      `${GHCR_API}/manifests/1`,
+      ok({ manifests: [platformEntry(AMD64_DIGEST, "amd64"), attestation] }),
+    );
+    http.enqueue(`${GHCR_API}/manifests/${AMD64_DIGEST}`, ok({}));
+    http.enqueue(
+      `${GHCR_API}/manifests/${ATTESTATION_DIGEST}`,
+      ok({ layers: [layer] }),
+    );
+    http.enqueue(`${GHCR_API}/blobs/${PROVENANCE_DIGEST}`, ok(statement));
+
+    const inspected = await new HttpOciRegistryClient(http).inspectTargetImage(
+      parseOciImageRef("ghcr.io/acme/api:1"),
+    );
+    expect(inspected.provenance).toEqual(statement);
+  });
+
+  it("sends the configured token to its own registry and to no other", async () => {
+    vi.stubEnv("NAUGHT_REGISTRY_TOKEN", "operator-token");
+    vi.stubEnv("NAUGHT_REGISTRY_HOST", "ghcr.io");
+    const http = new FakeRegistryHttpTransport();
+    http.enqueue(`${GHCR_API}/manifests/1`, ok({}));
+    http.enqueue("https://evil.example/v2/base/manifests/1", ok({}));
+
+    const client = new HttpOciRegistryClient(http);
+    await client.resolveTag(parseOciImageRef("ghcr.io/acme/api:1"));
+    await client.resolveTag(parseOciImageRef("evil.example/base:1"));
+    expect(http.calls.map((c) => c.auth)).toEqual([
+      "Bearer operator-token",
+      undefined,
+    ]);
+  });
+
+  it("refuses a token that names no registry host", () => {
+    vi.stubEnv("NAUGHT_REGISTRY_TOKEN", "operator-token");
+    vi.stubEnv("NAUGHT_REGISTRY_HOST", "");
+    expect(() => new HttpOciRegistryClient()).toThrow(/NAUGHT_REGISTRY_HOST/);
+  });
+
   it("exchanges a WWW-Authenticate Bearer challenge and reads Docker-Content-Digest", async () => {
     const http = new FakeRegistryHttpTransport();
     const manifestUrl =
@@ -61,11 +158,11 @@ describe("HttpOciRegistryClient", () => {
     });
 
     const client = new HttpOciRegistryClient(http);
-    const digest = await client.resolveTagDigest(
+    const tag = await client.resolveTag(
       parseOciImageRef("node:22-bookworm-slim"),
     );
 
-    expect(digest).toBe(DIGEST_ONE);
+    expect(tag).toEqual({ digest: DIGEST_ONE, platformDigests: [] });
     expect(http.calls[2]?.auth).toBe("Bearer issued-jwt-token");
   });
 

@@ -35,6 +35,19 @@ export function parseOciImageRef(rawRef: string): OciImageRef {
 }
 
 /**
+ * The host that serves the registry API for a host name in an image reference.
+ * Docker Hub has three names and one API host.
+ *
+ * @example
+ * registryHostOf('docker.io'); // 'registry-1.docker.io'
+ */
+export function registryHostOf(host: string): string {
+  return host === "docker.io" || host === "index.docker.io"
+    ? DOCKER_HUB_REGISTRY
+    : host;
+}
+
+/**
  * Formats an `OciImageRef` as a canonical Package URL (`pkg:oci/...`) keyed by
  * repository and mutable tag so consecutive runs track the same tag over time.
  *
@@ -44,9 +57,7 @@ export function parseOciImageRef(rawRef: string): OciImageRef {
  */
 export function toBaseImagePurl(ref: OciImageRef): string {
   const displayHost =
-    ref.registry === DOCKER_HUB_REGISTRY || ref.registry === "index.docker.io"
-      ? "docker.io"
-      : ref.registry;
+    ref.registry === DOCKER_HUB_REGISTRY ? "docker.io" : ref.registry;
   const segments = ref.repository.split("/");
   const imageName = segments[segments.length - 1] ?? ref.repository;
   const repoUrl = `${displayHost}/${ref.repository}`;
@@ -83,10 +94,8 @@ function splitRegistryHost(withoutDigest: string): {
   if (!isExplicitHost) {
     return { registry: DOCKER_HUB_REGISTRY, pathAndTag: withoutDigest };
   }
-  const normalizedHost =
-    firstSegment === "docker.io" ? DOCKER_HUB_REGISTRY : firstSegment;
   return {
-    registry: normalizedHost,
+    registry: registryHostOf(firstSegment),
     pathAndTag: withoutDigest.slice(slashIndex + 1),
   };
 }

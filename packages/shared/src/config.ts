@@ -1,13 +1,18 @@
 import { z } from "zod";
 
 /**
+ * Every object here is strict. A misspelled key such as `webhookURL` must stop
+ * the API, because an ignored key looks like a working configuration.
+ */
+
+/**
  * Declarative operator configuration for enabled axes, target scopes, cron
  * schedules, and notification thresholds (ARCHITECTURE §8).
  *
  * Parsed with JSON + Zod so Naught adds zero third-party YAML parser
  * dependencies to its supply chain.
  */
-export const AxisScopeConfig = z.object({
+export const AxisScopeConfig = z.strictObject({
   enabled: z.boolean().default(true),
   targets: z.array(z.string().min(1)).min(1),
   cron: z.string().min(1).nullable().default(null),
@@ -15,21 +20,20 @@ export const AxisScopeConfig = z.object({
 });
 export type AxisScopeConfig = z.infer<typeof AxisScopeConfig>;
 
-export const NotificationEndpointConfig = z.object({
+export const NotificationEndpointConfig = z.strictObject({
   webhookUrl: z.url().nullable().default(null),
 });
 export type NotificationEndpointConfig = z.infer<
   typeof NotificationEndpointConfig
 >;
 
-export const NaughtConfig = z.object({
+export const NaughtConfig = z.strictObject({
   version: z.literal(1),
   axes: z
-    .object({
+    .strictObject({
       deps: AxisScopeConfig.optional(),
       image: AxisScopeConfig.optional(),
     })
-    .strict()
     .default({}),
   notifications: NotificationEndpointConfig.default({ webhookUrl: null }),
 });

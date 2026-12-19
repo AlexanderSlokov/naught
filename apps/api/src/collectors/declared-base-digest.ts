@@ -111,20 +111,54 @@ const ProvenanceDependency = z.object({
   annotations: z.record(z.string(), z.unknown()).optional(),
 });
 
+/**
+ * Images that a builder pulls to do its work. BuildKit lists them beside the
+ * base image, and no field separates the two. For example, the provenance of
+ * `node:22-bookworm-slim` lists `docker/scout-sbom-indexer` first.
+ */
+const BUILD_TOOL_REPOSITORIES: ReadonlySet<string> = new Set([
+  "docker/dockerfile",
+  "docker/dockerfile-upstream",
+  "docker/buildkit-syft-scanner",
+  "docker/scout-sbom-indexer",
+]);
+
+/**
+ * The base image, when the provenance names exactly one candidate.
+ *
+ * A multi-stage build lists the image of every stage and does not say which
+ * one is the base of the result. A guess can report drift on an image that is
+ * not in the result, so more than one candidate gives `null`.
+ */
 function fromBuildProvenance(provenance: unknown): DeclaredBaseImage | null {
-  const deps = extractProvenanceDependencies(provenance);
-  for (const item of deps) {
-    const parsed = ProvenanceDependency.safeParse(item);
-    if (!parsed.success) continue;
-    const baseRef = ociUriToImageRef(parsed.data.uri);
-    if (baseRef === null) continue;
-    return {
-      baseImageRef: baseRef,
-      declaredDigest: `sha256:${parsed.data.digest.sha256.toLowerCase()}`,
-      sourceId: "build-provenance",
-    };
+  const candidates = new Map<string, DeclaredBaseImage>();
+  for (const item of extractProvenanceDependencies(provenance)) {
+    const candidate = provenanceCandidateOf(item);
+    if (candidate === null) continue;
+    const key = `${candidate.baseImageRef}@${candidate.declaredDigest}`;
+    candidates.set(key, candidate);
   }
-  return null;
+  const [only, ...others] = candidates.values();
+  return only !== undefined && others.length === 0 ? only : null;
+}
+
+function provenanceCandidateOf(item: unknown): DeclaredBaseImage | null {
+  const parsed = ProvenanceDependency.safeParse(item);
+  if (!parsed.success) return null;
+  const baseImageRef = ociUriToImageRef(parsed.data.uri);
+  if (baseImageRef === null || isBuildTool(baseImageRef)) return null;
+  return {
+    baseImageRef,
+    declaredDigest: `sha256:${parsed.data.digest.sha256.toLowerCase()}`,
+    sourceId: "build-provenance",
+  };
+}
+
+function isBuildTool(imageRef: string): boolean {
+  const repository = imageRef
+    .replace(/^docker\.io\//, "")
+    .replace(/:[^:/]*$/, "");
+  return BUILD_TOOL_REPOSITORIES.has(repository);
 }
 
 function extractProvenanceDependencies(provenance: unknown): unknown[] {
@@ -242,6 +276,7 @@ function ociUriToImageRef(uri: string): string | null {
     const stripped = uri.replace(/^(oci|docker):\/\//, "").split("@")[0] ?? "";
     return stripped.includes(":") ? stripped : null;
   }
+  if (uri.startsWith("pkg:docker/")) return dockerPurlToImageRef(uri);
   if (!uri.startsWith("pkg:oci/")) return null;
   const queryIndex = uri.indexOf("?");
   if (queryIndex === -1) return null;
@@ -249,4 +284,17 @@ function ociUriToImageRef(uri: string): string | null {
   const repoUrl = params.get("repository_url");
   const tag = params.get("tag");
   return repoUrl && tag ? `${repoUrl}:${tag}` : null;
+}
+
+/**
+ * BuildKit writes each image as `pkg:docker/<name>@<tag>?platform=...`. An
+ * image that the Dockerfile pins by digest alone has no tag that can move.
+ */
+function dockerPurlToImageRef(uri: string): string | null {
+  const path = uri.slice("pkg:docker/".length).split("?")[0] ?? "";
+  const at = path.lastIndexOf("@");
+  if (at <= 0) return null;
+  const tag = decodeURIComponent(path.slice(at + 1));
+  if (tag.length === 0 || tag.startsWith("sha256:")) return null;
+  return `${decodeURIComponent(path.slice(0, at))}:${tag}`;
 }

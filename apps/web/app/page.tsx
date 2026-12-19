@@ -13,6 +13,7 @@ import {
   parseAxisParam,
   parseSubjectParam,
   type QueryParamValue,
+  type RowSelection,
 } from "@/lib/selection";
 
 /**
@@ -29,10 +30,12 @@ export default async function Home({
 }): Promise<React.ReactElement> {
   const params = await searchParams;
   const axis = parseAxisParam(params.axis);
-  const initialSubject = parseSubjectParam(params.subject);
+  const subject = parseSubjectParam(params.subject);
+  const container = parseSubjectParam(params.container);
+  const initialSelection = subject === null ? null : { subject, container };
   let view: ExplorerProps;
   try {
-    view = await load(axis, initialSubject);
+    view = await load(axis, initialSelection);
   } catch (err) {
     return <Unreachable error={err} />;
   }
@@ -41,7 +44,7 @@ export default async function Home({
 
 async function load(
   axis: Axis,
-  initialSubject: string | null,
+  initialSelection: RowSelection | null,
 ): Promise<ExplorerProps> {
   const [axes, projects, run, subjects, assessments, blindSpots, delta] =
     await Promise.all([
@@ -55,7 +58,7 @@ async function load(
     ]);
   return {
     axis,
-    initialSubject,
+    initialSelection,
     axes,
     project: projects[0] ?? null,
     run,

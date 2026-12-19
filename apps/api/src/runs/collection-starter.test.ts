@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CollectionRun, type Scope } from "@naught/shared";
 import {
+  AxisDisabledError,
   CollectionStarter,
   NoCollectorError,
   NoRecordedScopeError,
@@ -125,5 +126,17 @@ describe("CollectionStarter", () => {
 
     expect(ticket.targets).toEqual(SCOPE.targets);
     expect(queue.enqueued).toHaveLength(1);
+  });
+
+  it("refuses a disabled axis even when an earlier run recorded a scope", async () => {
+    const queue = new FakeRunQueue();
+    const disabled = new CollectionStarter(
+      new FakeCollectorSource([new FakeCollector("deps.osv", "deps")]),
+      new FakeManifestStore([SEALED]),
+      queue,
+      new FakeScopeConfigSource({}, ["deps"]),
+    );
+    await expect(disabled.start("deps")).rejects.toThrow(AxisDisabledError);
+    expect(queue.enqueued).toHaveLength(0);
   });
 });

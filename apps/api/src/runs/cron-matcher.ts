@@ -49,17 +49,17 @@ export function matchesCronUtc(expression: string, utcDate: Date): boolean {
     utcDate.getUTCMonth() + 1,
     utcDate.getUTCDay(),
   ];
-  for (let i = 0; i < 5; i += 1) {
-    const bounds = FIELD_BOUNDS[i] ?? [0, 59];
-    const allowed = parseCronField(
-      parts[i] ?? "",
-      bounds[0],
-      bounds[1],
-      expression,
-    );
-    if (!allowed.has(values[i] ?? -1)) return false;
-  }
-  return true;
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = FIELD_BOUNDS.map(
+    ([min, max], i) =>
+      parseCronField(parts[i] ?? "", min, max, expression).has(values[i] ?? -1),
+  );
+  if (!minute || !hour || !month) return false;
+  // Standard cron: when both day fields are restricted, one match is enough.
+  // `0 6 1 * 1` means "on day 1 and on each Monday".
+  const bothRestricted =
+    !parts[2]?.startsWith("*") && !parts[4]?.startsWith("*");
+  if (bothRestricted) return Boolean(dayOfMonth || dayOfWeek);
+  return Boolean(dayOfMonth && dayOfWeek);
 }
 
 /** Formats a UTC date down to its minute key (`YYYY-MM-DDTHH:MM`). */
@@ -87,10 +87,14 @@ function addSegmentValues(
   fullExpr: string,
   allowed: Set<number>,
 ): void {
-  const [rangePart = "", stepPart] = segment.split("/");
+  const [rangePart = "", stepPart, ...excess] = segment.split("/");
+  if (excess.length > 0) throw invalidCronError(fullExpr);
   const step =
     stepPart === undefined ? 1 : parsePositiveInt(stepPart, fullExpr);
-  const [start, end] = parseRangeBounds(rangePart, min, max, fullExpr);
+  const [start, last] = parseRangeBounds(rangePart, min, max, fullExpr);
+  // `5/15` means "from 5 to the end of the field, in steps of 15".
+  const isOpenStep = stepPart !== undefined && /^\d+$/.test(rangePart);
+  const end = isOpenStep ? max : last;
   for (let v = start; v <= end; v += step) {
     allowed.add(v === 7 && max === 6 ? 0 : v);
   }
@@ -108,7 +112,8 @@ function parseRangeBounds(
     const single = parseBoundedInt(rangePart, min, upperLimit, fullExpr);
     return [single, single];
   }
-  const [loRaw = "", hiRaw = ""] = rangePart.split("-");
+  const [loRaw = "", hiRaw = "", ...excess] = rangePart.split("-");
+  if (excess.length > 0) throw invalidCronError(fullExpr);
   const lo = parseBoundedInt(loRaw, min, upperLimit, fullExpr);
   const hi = parseBoundedInt(hiRaw, min, upperLimit, fullExpr);
   if (lo > hi) throw invalidCronError(fullExpr);

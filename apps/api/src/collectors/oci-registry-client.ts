@@ -1,8 +1,18 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { z } from "zod";
-import type { InspectedImageArtifacts } from "./declared-base-digest.js";
-import type { OciImageRef } from "./oci-ref.js";
+import {
+  resolveDeclaredBaseImage,
+  type InspectedImageArtifacts,
+} from "./declared-base-digest.js";
+import {
+  OciManifestBody,
+  attestationFor,
+  platformManifestOf,
+  provenanceLayerOf,
+  type ManifestDescriptor,
+} from "./oci-manifest.js";
+import { registryHostOf, type OciImageRef } from "./oci-ref.js";
 
 export interface RegistryHttpResponse {
   readonly status: number;
@@ -35,9 +45,19 @@ export class RegistryHttpError extends Error {
   }
 }
 
+/**
+ * Everything one tag points to right now. A multi-platform tag points to an
+ * index, and the index lists one manifest per platform. A build can record
+ * either digest as its base, so a comparison needs both.
+ */
+export interface ResolvedTag {
+  readonly digest: string;
+  readonly platformDigests: readonly string[];
+}
+
 export interface OciRegistryClient {
   inspectTargetImage(ref: OciImageRef): Promise<InspectedImageArtifacts>;
-  resolveTagDigest(ref: OciImageRef): Promise<string>;
+  resolveTag(ref: OciImageRef): Promise<ResolvedTag>;
 }
 
 const MANIFEST_ACCEPT = [
@@ -46,19 +66,6 @@ const MANIFEST_ACCEPT = [
   "application/vnd.docker.distribution.manifest.v2+json",
   "application/vnd.docker.distribution.manifest.list.v2+json",
 ].join(", ");
-
-const OciManifestBody = z.object({
-  annotations: z.record(z.string(), z.string()).optional(),
-  config: z.object({ digest: z.string().min(1) }).optional(),
-  manifests: z
-    .array(
-      z.object({
-        digest: z.string().min(1),
-        annotations: z.record(z.string(), z.string()).optional(),
-      }),
-    )
-    .optional(),
-});
 
 const OciConfigBlob = z.object({
   config: z
@@ -97,73 +104,128 @@ export class FetchRegistryHttpTransport implements RegistryHttpTransport {
  */
 @Injectable()
 export class HttpOciRegistryClient implements OciRegistryClient {
-  private readonly staticToken: string | null;
+  private readonly staticToken: StaticRegistryToken | null;
 
   constructor(
     @Optional()
     @Inject(REGISTRY_HTTP_TRANSPORT)
     private readonly http: RegistryHttpTransport = new FetchRegistryHttpTransport(),
   ) {
-    this.staticToken = process.env["NAUGHT_REGISTRY_TOKEN"]?.trim() || null;
+    this.staticToken = readStaticToken(process.env);
   }
 
   /**
-   * Fetches an image's manifest and config annotations from its OCI registry.
+   * Reads what an image in a registry records about its own base image.
+   *
+   * Reads the cheapest source first and stops when one source is sufficient:
+   * annotations in the image index, then annotations and labels of the
+   * platform image, then the BuildKit provenance attestation.
+   *
+   * An SBOM attestation is not read. `sbom` is always `null` here.
    *
    * @example
    * await client.inspectTargetImage(parseOciImageRef('ghcr.io/acme/api:1.0.0'));
    */
   async inspectTargetImage(ref: OciImageRef): Promise<InspectedImageArtifacts> {
-    const reference = ref.digest ?? ref.tag;
-    const manifestUrl = `https://${ref.registry}/v2/${ref.repository}/manifests/${reference}`;
-    const res = await this.authedGet(manifestUrl, { accept: MANIFEST_ACCEPT });
-    const manifest = OciManifestBody.parse(JSON.parse(res.bodyText));
-    const configLabels = await this.fetchConfigLabels(ref, manifest);
-    return {
-      annotations: { ...configLabels, ...(manifest.annotations ?? {}) },
-      provenance: null,
-      sbom: null,
-    };
+    const root = await this.fetchManifest(ref, ref.digest ?? ref.tag);
+    const platform = platformManifestOf(root);
+    if (platform === null) {
+      return annotationsOnly(await this.imageAnnotations(ref, root));
+    }
+    const listed = { ...root.annotations, ...platform.annotations };
+    const fromIndex = annotationsOnly(listed);
+    if (resolveDeclaredBaseImage(fromIndex) !== null) return fromIndex;
+
+    const image = await this.fetchManifest(ref, platform.digest);
+    const own = await this.imageAnnotations(ref, image);
+    const fromImage = annotationsOnly({ ...own, ...listed });
+    if (resolveDeclaredBaseImage(fromImage) !== null) return fromImage;
+    const provenance = await this.fetchProvenance(ref, root, platform);
+    return { ...fromImage, provenance };
   }
 
   /**
-   * Resolves the current `sha256` digest that an OCI tag points to right now.
+   * Resolves the digests that an OCI tag points to right now.
    *
    * @example
-   * await client.resolveTagDigest(parseOciImageRef('node:22-bookworm-slim'));
+   * await client.resolveTag(parseOciImageRef('node:22-bookworm-slim'));
    */
-  async resolveTagDigest(ref: OciImageRef): Promise<string> {
-    const url = `https://${ref.registry}/v2/${ref.repository}/manifests/${ref.tag}`;
-    const res = await this.authedGet(url, { accept: MANIFEST_ACCEPT });
-    const headerDigest = res.headers["docker-content-digest"]?.trim();
-    if (headerDigest && /^sha256:[0-9a-f]{64}$/.test(headerDigest)) {
-      return headerDigest;
-    }
-    const computed = createHash("sha256").update(res.bodyText).digest("hex");
-    return `sha256:${computed}`;
+  async resolveTag(ref: OciImageRef): Promise<ResolvedTag> {
+    const res = await this.getManifest(ref, ref.tag);
+    const manifest = OciManifestBody.parse(JSON.parse(res.bodyText));
+    return {
+      digest: digestOfResponse(res),
+      platformDigests: (manifest.manifests ?? []).map((m) => m.digest),
+    };
   }
 
-  private async fetchConfigLabels(
+  private getManifest(
     ref: OciImageRef,
-    manifest: z.infer<typeof OciManifestBody>,
+    reference: string,
+  ): Promise<RegistryHttpResponse> {
+    const url = `https://${ref.registry}/v2/${ref.repository}/manifests/${reference}`;
+    return this.authedGet(url, { accept: MANIFEST_ACCEPT });
+  }
+
+  private async fetchManifest(
+    ref: OciImageRef,
+    reference: string,
+  ): Promise<OciManifestBody> {
+    const res = await this.getManifest(ref, reference);
+    return OciManifestBody.parse(JSON.parse(res.bodyText));
+  }
+
+  private async fetchJsonBlob(
+    ref: OciImageRef,
+    digest: string,
+    accept: string,
+  ): Promise<unknown> {
+    const url = `https://${ref.registry}/v2/${ref.repository}/blobs/${digest}`;
+    const res = await this.authedGet(url, { accept });
+    return JSON.parse(res.bodyText) as unknown;
+  }
+
+  /** Config labels with the manifest annotations on top of them. */
+  private async imageAnnotations(
+    ref: OciImageRef,
+    manifest: OciManifestBody,
   ): Promise<Record<string, string>> {
-    const configDigest = manifest.config?.digest;
-    if (!configDigest) return {};
-    const blobUrl = `https://${ref.registry}/v2/${ref.repository}/blobs/${configDigest}`;
-    const blobRes = await this.authedGet(blobUrl, {
-      accept: "application/vnd.oci.image.config.v1+json, application/json",
-    });
-    const parsed = OciConfigBlob.safeParse(JSON.parse(blobRes.bodyText));
-    return parsed.success ? (parsed.data.config?.Labels ?? {}) : {};
+    if (!manifest.config) return { ...manifest.annotations };
+    const blob = await this.fetchJsonBlob(
+      ref,
+      manifest.config.digest,
+      "application/vnd.oci.image.config.v1+json, application/json",
+    );
+    const parsed = OciConfigBlob.safeParse(blob);
+    const labels = parsed.success ? parsed.data.config?.Labels : null;
+    return { ...labels, ...manifest.annotations };
+  }
+
+  private async fetchProvenance(
+    ref: OciImageRef,
+    index: OciManifestBody,
+    platform: ManifestDescriptor,
+  ): Promise<unknown> {
+    const attestation = attestationFor(index, platform);
+    if (attestation === null) return null;
+    const layers = await this.fetchManifest(ref, attestation.digest);
+    const layer = provenanceLayerOf(layers);
+    if (layer === null) return null;
+    return this.fetchJsonBlob(
+      ref,
+      layer.digest,
+      "application/vnd.in-toto+json, application/json",
+    );
   }
 
   private async authedGet(
     url: string,
     headers: Readonly<Record<string, string>>,
   ): Promise<RegistryHttpResponse> {
-    const initialHeaders = this.staticToken
-      ? { ...headers, authorization: `Bearer ${this.staticToken}` }
-      : headers;
+    const initialHeaders =
+      this.staticToken?.host === new URL(url).host
+        ? { ...headers, authorization: `Bearer ${this.staticToken.token}` }
+        : headers;
     const first = await this.http.get(url, initialHeaders);
     if (first.status === 200) return first;
     const challenge = first.headers["www-authenticate"];
@@ -185,6 +247,40 @@ export class HttpOciRegistryClient implements OciRegistryClient {
     if (res.status !== 200) throw new RegistryHttpError(res.status, tokenUrl);
     return extractTokenString(res.bodyText, tokenUrl);
   }
+}
+
+interface StaticRegistryToken {
+  readonly host: string;
+  readonly token: string;
+}
+
+/**
+ * The token is bound to one host. An image names its own base image, so the
+ * image author chooses which registry Naught calls next. A token that Naught
+ * sends to every registry is a token that any image author can collect.
+ */
+function readStaticToken(env: NodeJS.ProcessEnv): StaticRegistryToken | null {
+  const token = env["NAUGHT_REGISTRY_TOKEN"]?.trim();
+  if (!token) return null;
+  const host = env["NAUGHT_REGISTRY_HOST"]?.trim();
+  if (!host || host.includes("/")) {
+    throw new Error(
+      `NAUGHT_REGISTRY_TOKEN is set and NAUGHT_REGISTRY_HOST is ${JSON.stringify(host ?? null)}; expected the one registry host that receives the token, for example "ghcr.io"`,
+    );
+  }
+  return { host: registryHostOf(host), token };
+}
+
+function annotationsOnly(
+  annotations: Record<string, string>,
+): InspectedImageArtifacts {
+  return { annotations, provenance: null, sbom: null };
+}
+
+function digestOfResponse(res: RegistryHttpResponse): string {
+  const stated = res.headers["docker-content-digest"]?.trim();
+  if (stated && /^sha256:[0-9a-f]{64}$/.test(stated)) return stated;
+  return `sha256:${createHash("sha256").update(res.bodyText).digest("hex")}`;
 }
 
 function buildBearerTokenUrl(challenge: string): string {

@@ -83,7 +83,10 @@ function Unread({ rows }: { rows: BlindSpotRow[] }): React.ReactElement {
         }}
       >
         {rows.map((spot) => (
-          <BlindSpotLine key={`${spot.reason}:${spot.subject}`} spot={spot} />
+          <BlindSpotLine
+            key={`${spot.reason}:${spot.container}:${spot.subject}`}
+            spot={spot}
+          />
         ))}
       </ul>
     </>

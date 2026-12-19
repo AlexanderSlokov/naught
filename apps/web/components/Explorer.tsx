@@ -20,11 +20,15 @@ import { SubjectPanel } from "@/components/SubjectPanel";
 import { SubjectTable } from "@/components/SubjectTable";
 import { assessmentIndex, subjectKey } from "@/lib/dossier";
 import { freshnessOf } from "@/lib/freshness";
-import { selectionHref } from "@/lib/selection";
+import {
+  selectedRowIndex,
+  selectionHref,
+  type RowSelection,
+} from "@/lib/selection";
 
 export interface ExplorerProps {
   axis: Axis;
-  initialSubject: string | null;
+  initialSelection: RowSelection | null;
   axes: AxisAvailability[];
   project: ProjectRef | null;
   run: LatestRun | null;
@@ -43,7 +47,7 @@ export interface ExplorerProps {
  * <Explorer key={view.axis} {...view} />
  */
 export function Explorer(props: ExplorerProps): React.ReactElement {
-  const [selected, setSelected] = useState<string | null>(props.initialSubject);
+  const [selected, setSelected] = useState(props.initialSelection);
   const assessments = useMemo(
     () => assessmentIndex(props.assessments),
     [props.assessments],
@@ -52,10 +56,11 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
     () => freshnessOf(props.assessments),
     [props.assessments],
   );
-  const subject = findSelectedSubject(props.subjects, selected);
+  const selectedIndex = selectedRowIndex(props.subjects, selected);
+  const subject = props.subjects[selectedIndex] ?? null;
   const assessment = findSubjectAssessment(subject, assessments);
   const axisEntry = props.axes.find((a) => a.axis === props.axis);
-  const handleSelect = (next: string): void => {
+  const handleSelect = (next: SubjectRow): void => {
     setSelected(next);
     syncSelectionUrl(props.axis, next);
   };
@@ -82,7 +87,7 @@ export function Explorer(props: ExplorerProps): React.ReactElement {
           <SubjectTable
             subjects={props.subjects}
             assessments={assessments}
-            selected={selected}
+            selectedIndex={selectedIndex}
             onSelect={handleSelect}
           />
         )}
@@ -152,16 +157,6 @@ function UnavailableAxisState({
   );
 }
 
-function findSelectedSubject(
-  subjects: SubjectRow[],
-  selected: string | null,
-): SubjectRow | null {
-  if (selected === null) {
-    return null;
-  }
-  return subjects.find((row) => row.subject === selected) ?? null;
-}
-
 function findSubjectAssessment(
   subject: SubjectRow | null,
   assessments: ReadonlyMap<string, AssessmentRow>,
@@ -175,7 +170,7 @@ function findSubjectAssessment(
 }
 
 /** Update the browser URL without triggering a full server re-fetch per click. */
-function syncSelectionUrl(axis: Axis, subject: string): void {
-  const nextUrl = selectionHref(axis, subject);
+function syncSelectionUrl(axis: Axis, row: SubjectRow): void {
+  const nextUrl = selectionHref(axis, row.subject, row.container);
   window.history.replaceState(null, "", nextUrl);
 }

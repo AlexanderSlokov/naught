@@ -58,8 +58,10 @@ export class WebhookNotificationChannel implements NotificationChannel {
     if (url === null) return;
     const status = await this.sender.postJson(url, notification);
     if (status < 200 || status >= 300) {
+      // Origin only. The path of a Slack or Discord webhook URL is its secret,
+      // and this message goes to the log.
       throw new Error(
-        `Notification webhook ${url} responded with HTTP ${status}; expected 2xx`,
+        `Notification webhook at ${new URL(url).origin} responded with HTTP ${status}; expected 2xx`,
       );
     }
   }

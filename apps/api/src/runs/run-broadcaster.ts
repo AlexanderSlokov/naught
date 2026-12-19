@@ -78,10 +78,14 @@ export class RunBroadcaster
    * A settled run stops being the snapshot after a moment, so that a client
    * arriving later is told the truth — nothing is running — rather than shown
    * an outcome it has no way to date.
+   *
+   * Only the settled event is cleared. A schedule starts the runs of two axes
+   * one after the other, and the second run must not be reported as idle.
    */
   private settle(): void {
+    const settled = this.latest;
     setTimeout(() => {
-      this.latest = null;
+      if (this.latest === settled) this.latest = null;
     }, 30_000).unref();
   }
 

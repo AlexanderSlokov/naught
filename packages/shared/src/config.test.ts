@@ -46,6 +46,16 @@ describe("parseNaughtConfigText", () => {
     ).toThrow(/Invalid NaughtConfig in naught\.config\.json/);
   });
 
+  it("rejects a misspelled key instead of ignoring it", () => {
+    const misspelled = {
+      version: 1,
+      notifications: { webhookURL: "https://hooks.example.com/naught" },
+    };
+    expect(() =>
+      parseNaughtConfigText(JSON.stringify(misspelled), "naught.config.json"),
+    ).toThrow(/webhookURL/);
+  });
+
   it("rejects malformed JSON and names the source path", () => {
     expect(() => parseNaughtConfigText("{not-json", "bad.json")).toThrow(
       /Cannot parse JSON in bad\.json/,

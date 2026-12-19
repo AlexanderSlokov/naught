@@ -46,7 +46,7 @@ export function SubjectPanel({
       </p>
       <Assessment assessment={assessment} />
       <Properties subject={subject} assessment={assessment} />
-      <EvidenceList state={evidence} />
+      <EvidenceList state={evidence} container={subject.container} />
     </>
   );
 }

@@ -155,18 +155,6 @@ body {
   line-height: 26px;
 }
 
-.naught-table .bp6-table-cell[data-selected="true"] {
-  background: var(--bp-intent-primary-rest);
-  color: var(--bp-intent-primary-foreground);
-}
-
-.naught-table .bp6-table-cell[data-selected="true"] .naught-drift,
-.naught-table .bp6-table-cell[data-selected="true"] .naught-basis,
-.naught-table .bp6-table-cell[data-selected="true"] .naught-basis--attention,
-.naught-table .bp6-table-cell[data-selected="true"] .bp6-text-muted {
-  color: inherit;
-}
-
 .naught-panel {
   grid-area: panel;
   background: var(--naught-chrome);
@@ -278,7 +266,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Drift as intent. A selected row inverts, and takes its drift with it. */
+/* Drift as intent. */
 .naught-drift--none {
   color: var(--naught-muted);
 }
@@ -290,10 +278,6 @@ body {
 
 .naught-drift--danger {
   color: var(--naught-danger);
-}
-
-.naught-table tbody tr[aria-selected="true"] .naught-drift {
-  color: inherit;
 }
 
 /* A verdict and its evidence.
@@ -342,11 +326,6 @@ body {
 
 .naught-basis--attention {
   color: var(--naught-warning);
-}
-
-.naught-table tbody tr[aria-selected="true"] .naught-basis,
-.naught-table tbody tr[aria-selected="true"] .naught-basis--attention {
-  color: inherit;
 }
 
 /* Evidence in the dossier: one claim per item, its provenance beneath. */

@@ -56,7 +56,8 @@ export class NotificationEvaluator {
     const threshold = this.config.thresholdFor(axis);
     const rows = await this.readSubjectComparisons(axis);
     const priorLedger = await this.ledger.readAxisState(axis);
-    const nextLedger = new Map<string, number>();
+    const unanswered = await this.readUnansweredSubjects(axis);
+    const nextLedger = carriedForward(priorLedger, unanswered);
     const events = selectNotifiableEvents(
       rows,
       threshold,
@@ -99,6 +100,27 @@ export class NotificationEvaluator {
     const result = await db.runAndReadAll(sql);
     return result.getRows().map(parseComparisonRow);
   }
+
+  private async readUnansweredSubjects(
+    axis: Axis,
+  ): Promise<ReadonlySet<string>> {
+    const db = await this.lake.query();
+    const sql = unansweredSubjectsSql(this.lake.globFor(axis));
+    const result = await db.runAndReadAll(sql);
+    return new Set(result.getRows().map(([subject]) => String(subject)));
+  }
+}
+
+/**
+ * Keeps the ledger entry of each subject that this run could not answer for.
+ * A source outage does not resolve a finding. Without this rule, the first run
+ * after an outage sends every unchanged finding again.
+ */
+function carriedForward(
+  priorLedger: ReadonlyMap<string, number>,
+  unanswered: ReadonlySet<string>,
+): Map<string, number> {
+  return new Map([...priorLedger].filter(([s]) => unanswered.has(s)));
 }
 
 function selectNotifiableEvents(
@@ -109,7 +131,10 @@ function selectNotifiableEvents(
 ): DriftNotificationEvent[] {
   const events: DriftNotificationEvent[] = [];
   for (const row of rows) {
-    if (row.currentDrift < threshold) continue;
+    if (row.currentDrift < threshold) {
+      nextLedger.delete(row.subject);
+      continue;
+    }
     const lastNotified = priorLedger.get(row.subject);
     if (lastNotified !== undefined && row.currentDrift <= lastNotified) {
       nextLedger.set(row.subject, lastNotified);
@@ -119,7 +144,7 @@ function selectNotifiableEvents(
     events.push({
       subject: row.subject,
       affectedContainers: row.containers,
-      kind: classifyDriftEvent(row.previousDrift, threshold),
+      kind: classifyDriftEvent(row, lastNotified, threshold),
       previousDrift: row.previousDrift,
       currentDrift: row.currentDrift,
     });
@@ -127,13 +152,21 @@ function selectNotifiableEvents(
   return events;
 }
 
+/**
+ * `worsened` needs a smaller earlier value. A finding can be above the
+ * threshold in two runs and still be unreported, for example when the operator
+ * adds the webhook later or when a delivery fails.
+ */
 function classifyDriftEvent(
-  previousDrift: number | null,
+  row: SubjectComparisonRow,
+  lastNotified: number | undefined,
   threshold: number,
 ): DriftEventKind {
+  if (lastNotified !== undefined) return "worsened";
+  const { previousDrift, currentDrift } = row;
   if (previousDrift === null || previousDrift === 0) return "new_finding";
-  if (previousDrift < threshold) return "threshold_crossed";
-  return "worsened";
+  const rose = previousDrift >= threshold && currentDrift > previousDrift;
+  return rose ? "worsened" : "threshold_crossed";
 }
 
 function buildNotification(
@@ -176,6 +209,22 @@ function decisionSentence(
   return `Review ${subjectCount} dependency subject(s)${scopePhrase} that crossed the advisory threshold and decide whether to update or accept the risk.`;
 }
 
+/**
+ * Subjects that the latest run could not answer for, and each subject ever
+ * seen in a target that the latest run could not read.
+ */
+function unansweredSubjectsSql(glob: string): string {
+  return `${withEvidence(glob)},
+    unseen AS (
+      SELECT subject, subjectKind FROM evidence_unseen
+      WHERE runId = (SELECT runId FROM latest_run)
+    )
+    SELECT subject FROM unseen
+    UNION
+    SELECT e.subject FROM evidence e
+    JOIN unseen u ON u.subjectKind = 'container' AND e.container = u.subject`;
+}
+
 function comparisonSql(glob: string): string {
   return `${withEvidence(glob)},
     cur AS (
@@ -183,7 +232,7 @@ function comparisonSql(glob: string): string {
         subject,
         max(drift) AS currentDrift,
         coalesce(
-          list_sort(list(DISTINCT container) FILTER (WHERE container IS NOT NULL)),
+          list_sort(list(DISTINCT container) FILTER (WHERE container IS NOT NULL AND drift > 0)),
           []::VARCHAR[]
         ) AS containers,
         ${isoSql("max(observedAt)")} AS observedAt

@@ -44,6 +44,16 @@ export class NoCollectorError extends Error {
   }
 }
 
+/** The operator turned this axis off in `naught.config.json`. */
+export class AxisDisabledError extends Error {
+  constructor(axis: Axis) {
+    super(
+      `axis ${axis} has "enabled": false in naught.config.json; set it to ` +
+        `true and restart the API to collect on this axis`,
+    );
+  }
+}
+
 /** Finds the collector that covers an axis. */
 export interface CollectorSource {
   all(): Collector[];
@@ -51,7 +61,7 @@ export interface CollectorSource {
 
 /**
  * Turns "look at this axis again" into a queued job, or into a refusal that
- * says which of the three reasons applied.
+ * says which of the four reasons applied.
  *
  * @example
  * const ticket = await starter.start('deps');
@@ -67,6 +77,9 @@ export class CollectionStarter {
 
   async start(axis: Axis): Promise<RunTicket> {
     const collector = this.collectorFor(axis);
+    // Before the scope: an earlier run can have recorded one, and repeating it
+    // would run an axis that the operator turned off.
+    if (this.scopeConfig.isDisabled(axis)) throw new AxisDisabledError(axis);
     await this.refuseIfInFlight(collector.id);
 
     const scope = await resolveAxisScope(

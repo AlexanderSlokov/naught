@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseAxisParam, parseSubjectParam, selectionHref } from "./selection";
+import {
+  parseAxisParam,
+  parseSubjectParam,
+  selectedRowIndex,
+  selectionHref,
+} from "./selection";
 
 describe("parseAxisParam", () => {
   it("accepts every valid axis name", () => {
@@ -51,5 +56,23 @@ describe("selectionHref", () => {
     expect(selectionHref("deps", "pkg:npm/@scope/pkg@1.0.0")).toBe(
       "/?axis=deps&subject=pkg%3Anpm%2F%40scope%2Fpkg%401.0.0",
     );
+  });
+});
+
+describe("selectedRowIndex", () => {
+  const rows = [
+    { subject: "pkg:oci/node", container: "acme/api:1" },
+    { subject: "pkg:oci/node", container: "acme/web:1" },
+  ];
+
+  it("tells apart two images built on the same base tag", () => {
+    const second = { subject: "pkg:oci/node", container: "acme/web:1" };
+    expect(selectedRowIndex(rows, second)).toBe(1);
+  });
+
+  it("opens the first matching row for a link that names no container", () => {
+    const link = { subject: "pkg:oci/node", container: null };
+    expect(selectedRowIndex(rows, link)).toBe(0);
+    expect(selectedRowIndex(rows, null)).toBe(-1);
   });
 });

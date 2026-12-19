@@ -2,6 +2,8 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 export NAUGHT_DATA_DIR ?= $(CURDIR)/data
+# pnpm starts the API in apps/api, where this file is not. Empty when absent.
+export NAUGHT_CONFIG_PATH ?= $(wildcard $(CURDIR)/naught.config.json)
 LOCKFILE ?= $(CURDIR)/pnpm-lock.yaml
 
 .PHONY: help

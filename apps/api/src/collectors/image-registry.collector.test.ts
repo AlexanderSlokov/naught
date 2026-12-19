@@ -8,6 +8,7 @@ import type { OciImageRef } from "./oci-ref.js";
 import {
   RegistryHttpError,
   type OciRegistryClient,
+  type ResolvedTag,
 } from "./oci-registry-client.js";
 
 const DECLARED_DIGEST = `sha256:${"1".repeat(64)}`;
@@ -28,15 +29,15 @@ class CapturingRunSink implements RunSink {
 
 class FakeOciRegistryClient implements OciRegistryClient {
   private readonly targets = new Map<string, InspectedImageArtifacts>();
-  private readonly tagDigests = new Map<string, string>();
+  private readonly tags = new Map<string, ResolvedTag>();
   private readonly failures = new Map<string, Error>();
 
   givenTarget(key: string, artifacts: InspectedImageArtifacts): void {
     this.targets.set(key, artifacts);
   }
 
-  givenTagDigest(key: string, digest: string): void {
-    this.tagDigests.set(key, digest);
+  givenTag(key: string, digest: string, platformDigests: string[] = []): void {
+    this.tags.set(key, { digest, platformDigests });
   }
 
   givenFailure(key: string, error: Error): void {
@@ -52,13 +53,13 @@ class FakeOciRegistryClient implements OciRegistryClient {
     return found;
   }
 
-  async resolveTagDigest(ref: OciImageRef): Promise<string> {
+  async resolveTag(ref: OciImageRef): Promise<ResolvedTag> {
     const key = `${ref.repository}:${ref.tag}`;
     const err = this.failures.get(key);
     if (err) throw err;
-    const digest = this.tagDigests.get(key);
-    if (!digest) throw new RegistryHttpError(404, key);
-    return digest;
+    const tag = this.tags.get(key);
+    if (!tag) throw new RegistryHttpError(404, key);
+    return tag;
   }
 }
 
@@ -73,7 +74,7 @@ describe("ImageRegistryCollector", () => {
       provenance: null,
       sbom: null,
     });
-    registry.givenTagDigest("library/node:22-bookworm-slim", MOVED_DIGEST);
+    registry.givenTag("library/node:22-bookworm-slim", MOVED_DIGEST);
 
     const sink = new CapturingRunSink();
     const collector = new ImageRegistryCollector(registry);
@@ -170,4 +171,51 @@ describe("ImageRegistryCollector", () => {
     expect(report.coverage).toBe(0.5);
     expect(report.unavailableReason).toBeNull();
   });
+
+  it("reports no drift when the tag's index still lists the declared platform digest", async () => {
+    const registry = new FakeOciRegistryClient();
+    registry.givenTarget("library/node:22", annotatedWith("debian:bookworm"));
+    registry.givenTag("library/debian:bookworm", MOVED_DIGEST, [
+      DECLARED_DIGEST,
+    ]);
+
+    const sink = new CapturingRunSink();
+    await new ImageRegistryCollector(registry).collect(
+      { targets: ["node:22"], since: null },
+      sink,
+    );
+    expect(sink.claims[1]?.claimValue).toEqual({
+      observed: DECLARED_DIGEST,
+      tagDigest: MOVED_DIGEST,
+    });
+  });
+
+  it("records one blind spot, and finishes the run, when a base image name is malformed", async () => {
+    const registry = new FakeOciRegistryClient();
+    registry.givenTarget("acme/bad:1", annotatedWith("not a reference"));
+    registry.givenTarget("acme/good:1", annotatedWith("debian:bookworm"));
+    registry.givenTag("library/debian:bookworm", DECLARED_DIGEST);
+
+    const sink = new CapturingRunSink();
+    const report = await new ImageRegistryCollector(registry).collect(
+      { targets: ["ghcr.io/acme/bad:1", "ghcr.io/acme/good:1"], since: null },
+      sink,
+    );
+    expect(report).toMatchObject({ observed: 1, expected: 2 });
+    expect(sink.claims[0]).toMatchObject({
+      subject: "ghcr.io/acme/bad:1",
+      notAssessableReason: "unparseable",
+    });
+  });
 });
+
+function annotatedWith(baseName: string): InspectedImageArtifacts {
+  return {
+    annotations: {
+      "org.opencontainers.image.base.name": baseName,
+      "org.opencontainers.image.base.digest": DECLARED_DIGEST,
+    },
+    provenance: null,
+    sbom: null,
+  };
+}

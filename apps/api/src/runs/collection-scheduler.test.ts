@@ -53,6 +53,33 @@ describe("cron-matcher", () => {
     ).toBe(true);
   });
 
+  it("reads a step on a single number as an open range", () => {
+    const at = (minute: string): Date =>
+      new Date(`2026-12-19T06:${minute}:00.000Z`);
+    expect(matchesCronUtc("5/15 * * * *", at("05"))).toBe(true);
+    expect(matchesCronUtc("5/15 * * * *", at("35"))).toBe(true);
+    expect(matchesCronUtc("5/15 * * * *", at("30"))).toBe(false);
+  });
+
+  it("matches either day field when both are restricted", () => {
+    const firstOfMonth = new Date("2026-12-01T06:00:00.000Z"); // Tuesday
+    const monday = new Date("2026-12-14T06:00:00.000Z");
+    const neither = new Date("2026-12-16T06:00:00.000Z"); // Wednesday
+    expect(matchesCronUtc("0 6 1 * 1", firstOfMonth)).toBe(true);
+    expect(matchesCronUtc("0 6 1 * 1", monday)).toBe(true);
+    expect(matchesCronUtc("0 6 1 * 1", neither)).toBe(false);
+    expect(matchesCronUtc("0 6 * * 1", firstOfMonth)).toBe(false);
+  });
+
+  it("rejects a field with excess separators", () => {
+    expect(() => validateCronExpression("1/2/3 * * * *")).toThrow(
+      /Invalid cron/,
+    );
+    expect(() => validateCronExpression("1-2-3 * * * *")).toThrow(
+      /Invalid cron/,
+    );
+  });
+
   it("rejects malformed cron expressions with a clear expected shape", () => {
     expect(() => validateCronExpression("every 5m")).toThrow(
       /Invalid cron expression "every 5m"/,

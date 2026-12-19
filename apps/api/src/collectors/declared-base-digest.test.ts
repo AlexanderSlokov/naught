@@ -81,6 +81,49 @@ describe("resolveDeclaredBaseImage (ADR 0004 priority order)", () => {
     });
   });
 
+  it("reads the pkg:docker materials BuildKit writes and skips build tools", () => {
+    const resolved = resolveDeclaredBaseImage({
+      annotations: {},
+      provenance: {
+        predicate: {
+          materials: [
+            {
+              uri: "pkg:docker/docker/dockerfile@1",
+              digest: { sha256: HEX_C },
+            },
+            {
+              uri: "pkg:docker/node@22-bookworm-slim?platform=linux%2Famd64",
+              digest: { sha256: HEX_B },
+            },
+          ],
+        },
+      },
+      sbom: null,
+    });
+    expect(resolved).toEqual({
+      baseImageRef: "node:22-bookworm-slim",
+      declaredDigest: `sha256:${HEX_B}`,
+      sourceId: "build-provenance",
+    });
+  });
+
+  it("does not guess when provenance lists the images of several stages", () => {
+    const materials = [
+      { uri: "pkg:docker/python@3.12-slim", digest: { sha256: HEX_B } },
+      {
+        uri: "pkg:docker/ghcr.io/astral-sh/uv@latest",
+        digest: { sha256: HEX_C },
+      },
+    ];
+    expect(
+      resolveDeclaredBaseImage({
+        annotations: {},
+        provenance: { predicate: { materials } },
+        sbom: null,
+      }),
+    ).toBeNull();
+  });
+
   it("falls back to CycloneDX or SPDX SBOM when annotations and provenance are absent", () => {
     const cycloneResolved = resolveDeclaredBaseImage({
       annotations: {},

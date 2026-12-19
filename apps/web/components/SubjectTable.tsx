@@ -24,8 +24,8 @@ const FIXED_COLS_TOTAL = DRIFT_COL_WIDTH + BASIS_COL_WIDTH + OBSERVED_COL_WIDTH;
 export interface SubjectTableProps {
   subjects: SubjectRow[];
   assessments: ReadonlyMap<string, AssessmentRow>;
-  selected: string | null;
-  onSelect: (subject: string) => void;
+  selectedIndex: number;
+  onSelect: (row: SubjectRow) => void;
 }
 
 /**
@@ -33,12 +33,12 @@ export interface SubjectTableProps {
  * row selection and cell clipboard copy (`Ctrl+C` / `Cmd+C`).
  *
  * @example
- * <SubjectTable subjects={rows} assessments={index} selected={null} onSelect={setSelected} />
+ * <SubjectTable subjects={rows} assessments={index} selectedIndex={-1} onSelect={setSelected} />
  */
 export function SubjectTable({
   subjects,
   assessments,
-  selected,
+  selectedIndex,
   onSelect,
 }: SubjectTableProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -51,10 +51,6 @@ export function SubjectTable({
       OBSERVED_COL_WIDTH,
     ],
     [hostWidth],
-  );
-  const selectedIndex = useMemo(
-    () => subjects.findIndex((r) => r.subject === selected),
-    [subjects, selected],
   );
   const selectedRegions = useMemo<Region[]>(
     () => (selectedIndex >= 0 ? [Regions.row(selectedIndex)] : []),
@@ -147,44 +143,44 @@ function useHostWidth(ref: React.RefObject<HTMLDivElement | null>): number {
 function selectFromRegions(
   regions: readonly Region[],
   subjects: readonly SubjectRow[],
-  onSelect: (subject: string) => void,
+  onSelect: (row: SubjectRow) => void,
 ): void {
   const first = regions[regions.length - 1];
   const rowIndex = first?.rows?.[0];
   if (rowIndex === undefined) return;
   const row = subjects[rowIndex];
-  if (row) onSelect(row.subject);
+  if (row) onSelect(row);
 }
 
 function renderSubjectCell(
   row: SubjectRow | undefined,
   isSelected: boolean,
-  onSelect: (subject: string) => void,
+  onSelect: (row: SubjectRow) => void,
 ): React.ReactElement<CellProps> {
   const text = row?.subject ?? "";
   return (
     <Cell className="naught-mono" tooltip={text} truncated interactive>
-      <span
-        data-selected={isSelected}
-        onClick={() => row && onSelect(row.subject)}
-      >
+      <span data-selected={isSelected} onClick={() => row && onSelect(row)}>
         {text}
       </span>
     </Cell>
   );
 }
 
+// Color classes go on the `span`, not on the `Cell`. Blueprint's dark theme sets
+// the color of a cell with a selector that overrides one class.
 function renderDriftCell(
   row: SubjectRow | undefined,
   isSelected: boolean,
-  onSelect: (subject: string) => void,
+  onSelect: (row: SubjectRow) => void,
 ): React.ReactElement<CellProps> {
   const drift = row?.drift ?? null;
   return (
-    <Cell className={`naught-mono ${driftClass(drift)}`} interactive>
+    <Cell className="naught-mono" interactive>
       <span
+        className={driftClass(drift)}
         data-selected={isSelected}
-        onClick={() => row && onSelect(row.subject)}
+        onClick={() => row && onSelect(row)}
       >
         {drift ?? "—"}
       </span>
@@ -196,7 +192,7 @@ function renderBasisCell(
   row: SubjectRow | undefined,
   assessments: ReadonlyMap<string, AssessmentRow>,
   isSelected: boolean,
-  onSelect: (subject: string) => void,
+  onSelect: (row: SubjectRow) => void,
 ): React.ReactElement<CellProps> {
   const assessment = row
     ? assessments.get(subjectKey(row.subject, row.container))
@@ -205,10 +201,11 @@ function renderBasisCell(
   const cls = attention ? "naught-basis--attention" : "naught-basis";
   const tipProps = title !== undefined ? { tooltip: title } : {};
   return (
-    <Cell className={`naught-mono ${cls}`} {...tipProps} interactive>
+    <Cell className="naught-mono" {...tipProps} interactive>
       <span
+        className={cls}
         data-selected={isSelected}
-        onClick={() => row && onSelect(row.subject)}
+        onClick={() => row && onSelect(row)}
       >
         {label}
       </span>
@@ -219,7 +216,7 @@ function renderBasisCell(
 function renderObservedCell(
   row: SubjectRow | undefined,
   isSelected: boolean,
-  onSelect: (subject: string) => void,
+  onSelect: (row: SubjectRow) => void,
 ): React.ReactElement<CellProps> {
   const text = row?.observed ?? "unknown";
   const tipProps =
@@ -227,15 +224,11 @@ function renderObservedCell(
       ? { tooltip: row.observed }
       : {};
   return (
-    <Cell
-      className="naught-mono bp6-text-muted"
-      {...tipProps}
-      truncated
-      interactive
-    >
+    <Cell className="naught-mono" {...tipProps} truncated interactive>
       <span
+        className="bp6-text-muted"
         data-selected={isSelected}
-        onClick={() => row && onSelect(row.subject)}
+        onClick={() => row && onSelect(row)}
       >
         {text}
       </span>
